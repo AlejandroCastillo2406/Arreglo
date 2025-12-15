@@ -180,10 +180,99 @@
   }
 
   /* Por si hay scroll en la card completa */
+  .ax-drawer {
+    width: 100vw;
+    padding-inline: 12px;
+  }
+
+  .ax-drawer-block {
+    padding-inline: 0;
+  }
+
   .ax-table-wrap {
     overflow-x: visible;
   }
+
+  /* 🔹 SOLO la tabla compacta del drawer */
+  .ax-table.ax-table--compact thead {
+    display: none; /* ocultamos los th SOLO aquí */
+  }
+
+  .ax-table.ax-table--compact tbody tr {
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    background: #ffffff;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+  }
+
+  .ax-table.ax-table--compact tbody td {
+    display: flex;
+    justify-content: space-between;   /* label izquierda, valor derecha */
+    align-items: center;
+    padding: 4px 0;
+    font-size: 12px;
+    border-bottom: 1px solid #f1f3f9;
+  }
+
+  .ax-table.ax-table--compact tbody td:last-child {
+    border-bottom: none;
+  }
+
+  /* Estilo base de los labels */
+  .ax-table.ax-table--compact tbody td::before {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 8px;
+  }
+
+  /* RFC */
+  .ax-table.ax-table--compact tbody td:nth-child(1)::before {
+    content: "RFC";
+  }
+
+  /* Estado SAT */
+  .ax-table.ax-table--compact tbody td:nth-child(2)::before {
+    content: "Estado SAT";
+  }
+
+  /* Resultado */
+  .ax-table.ax-table--compact tbody td:nth-child(3)::before {
+    content: "Resultado";
+  }
+
+  /* Badges compactos para que quepan bien */
+  .ax-table.ax-table--compact .ax-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+
+  /*AQUI EMPIEZA*/
+  .ax-table.ax-table--compact tbody td {
+    display: flex;
+    justify-content: space-between; /* label izquierda, valor derecha */
+    align-items: center;
+    padding: 4px 0;
+    font-size: 12px;
+    border-bottom: 1px solid #f1f3f9;
+    text-align: right;              /* el valor se alinea a la derecha */
+  }
+
+  .ax-table.ax-table--compact tbody td:last-child {
+    border-bottom: none;
+  }
+
+  /* Sobrescribimos el flex heredado (55%) del ::before genérico */
+  .ax-table.ax-table--compact tbody td::before {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 8px;
+    flex: 0 0 auto;        /* 👈 ya no ocupa 55% del ancho */
+    text-align: left;      /* label alineado a la izquierda */
+  }
+  
 }
-
-
-

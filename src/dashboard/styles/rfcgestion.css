@@ -394,6 +394,41 @@
   }
 }
 
+/* Filtros en desktop: selects más pequeños a la izquierda */
+@media (min-width: 769px) {
+  .rf-filters {
+    display: grid;
+    /* 1ª col: buscador (tamaño flexible), luego 2 selects + botón,
+       el último 1fr queda vacío y empuja todo a la izquierda */
+    grid-template-columns: minmax(260px, 420px) auto auto auto;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  /* El buscador sigue ocupando toda la fila */
+  .rf-search-container {
+    grid-column: 1 / -1;
+  }
+
+  /* Que los selects NO se estiren al 100% dentro de su columna */
+  .rf-filters .ax-select {
+    width: auto;
+  }
+
+  .rf-filters .ax-select--sm {
+    width: auto;
+    min-width: 150px;  /* puedes bajar/subir este número (120–170) */
+    height: 32px;
+    font-size: 12px;
+  }
+
+  /* El botón de recarga se queda con su tamaño de contenido */
+  .rf-refresh-btn {
+    justify-self: flex-start; /* o flex-end si lo quieres pegado a la derecha */
+  }
+}
+
+
 /* Extra ajuste para muy pequeñas (por si acaso) */
 @media (max-width: 480px) {
   .rf-table tbody td {
@@ -489,3 +524,88 @@
   .rf-filters .ax-control {
     min-width: 0;
   }
+
+
+  /* ===========================
+   Filtros RFCS: estilo tipo "Conciliaciones"
+   =========================== */
+
+/* Desktop: fila flexible */
+.rf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+/* Buscador ocupa el espacio grande */
+.rf-search-container {
+  flex: 1 1 320px;   /* se expande pero con un mínimo */
+}
+
+/* Cada control (SmartSelect) con ancho fijo tipo conciliaciones */
+.rf-filters .ax-control {
+  flex: 0 0 220px;   /* ~ancho del filtro de conciliaciones */
+  min-width: 0;
+}
+
+/* Botón de recarga pequeño, pegado a la derecha */
+.rf-refresh-btn {
+  flex: 0 0 40px;
+  align-self: center;
+}
+
+/* Ajustes de tamaño del select pequeño */
+.rf-filters .ax-select--sm {
+  height: 32px;
+  font-size: 12px;
+}
+.rf-filters .ax-label {
+  font-size: 11px;
+}
+
+/* ===========================
+   Tablet / móvil
+   =========================== */
+@media (max-width: 768px) {
+  /* En móviles/tablets volvemos a layout en grid apilado */
+  .rf-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: auto;
+    gap: 8px;
+  }
+
+  /* Buscador ocupa toda la fila */
+  .rf-search-container {
+    grid-column: 1 / -1;
+  }
+
+  /* Botón de refrescar a la derecha en la segunda columna */
+  .rf-refresh-btn {
+    grid-column: 2 / 3;
+    justify-self: flex-end;
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .rf-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 5px;
+  }
+
+  .rf-search-container {
+    grid-column: 1 / -1;
+  }
+
+  .rf-filters .ax-select--sm {
+    height: 28px;
+    font-size: 11px;
+  }
+}
+
+ 
