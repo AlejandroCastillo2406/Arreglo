@@ -1,0 +1,566 @@
+// src/context/AppDataContext.jsx
+import React, { createContext, useContext, useCallback, useState } from "react";
+import config from "../utils/config";
+import { useAuth } from "../context/AuthContext";
+
+const {
+  VITE_APP_BACKEND,
+  VITE_TENANT_STATS,
+  VITE_TENANT_PROVEEDORES,
+  VITE_CONCILIACION_HISTORIAL,
+  VITE_TENANT_PROVEEDORES_DASHBOARD,
+  VITE_DELETE_PROVEEDOR,
+  VITE_AGREGAR_PROVEEDOR,
+  VITE_LISTAR_GRUPOS,
+  VITE_CREAR_GRUPO,
+  VITE_PROVEEDORES_EDIT
+} = config;
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
+const AppDataContext = createContext(null);
+export const useAppData = () => useContext(AppDataContext);
+
+export function AppDataProvider({ children }) {
+  const { user } = useAuth();
+  const tenant_api_key = user?.tenant_api_key || null;
+
+  /** ---------- STATS ---------- */
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState("");
+
+  const loadStats = useCallback(
+    async ({ force = false } = {}) => {
+      if (!tenant_api_key) return;
+      if (stats && !force) return;
+
+      try {
+        setStatsLoading(true);
+        setStatsError("");
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
+        const res = await fetch(url, {
+          headers: { "x-api-key": tenant_api_key },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        setStats({
+          total_rfcs: data?.total_rfcs ?? 0,
+          limite_rfcs: data?.limite_rfcs ?? 0,
+          alertas: data?.alertas ?? 0,
+          porcentaje_uso: data?.porcentaje_uso ?? 0,
+          fecha_ultima_conciliacion:
+            data?.ultima_conciliacion_fecha || "No hay fecha disponible",
+        });
+      } catch (e) {
+        setStatsError(e.message || "Error al cargar estadísticas");
+      } finally {
+        setStatsLoading(false);
+      }
+    },
+    [tenant_api_key, stats]
+  );
+
+  /** ---------- ALERTAS (proveedores) ---------- */
+  const [alertasByPage, setAlertasByPage] = useState({});
+  const [alertasLoading, setAlertasLoading] = useState(false);
+  const [alertasError, setAlertasError] = useState("");
+
+  const loadAlertas = useCallback(
+    async ({ page = 1, force = false } = {}) => {
+      if (!tenant_api_key) return;
+      if (alertasByPage[page] && !force) return;
+
+      try {
+        setAlertasLoading(true);
+        setAlertasError("");
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
+        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+
+        const res = await fetch(url, {
+          headers: { "x-api-key": tenant_api_key },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const pageInfo = {
+          proveedores: Array.isArray(data?.proveedores)
+            ? data.proveedores
+            : [],
+          totalPages: data?.total_paginas ?? 1,
+        };
+
+        setAlertasByPage((prev) => ({
+          ...prev,
+          [page]: pageInfo,
+        }));
+      } catch (e) {
+        setAlertasError(e.message || "Error cargando alertas");
+      } finally {
+        setAlertasLoading(false);
+      }
+    },
+    [tenant_api_key, alertasByPage]
+  );
+
+  /** ---------- CONCILIACIONES (historial) ---------- */
+  const [conciliacionesByPage, setConciliacionesByPage] = useState({});
+  const [conciliacionesLoading, setConciliacionesLoading] = useState(false);
+  const [conciliacionesError, setConciliacionesError] = useState("");
+
+  const loadConciliaciones = useCallback(
+    async ({ page = 1, force = false } = {}) => {
+      if (!tenant_api_key) return;
+      if (conciliacionesByPage[page] && !force) {
+        return conciliacionesByPage[page];
+      }
+
+      try {
+        setConciliacionesLoading(true);
+        setConciliacionesError("");
+
+        const base = joinUrl(VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL);
+        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+
+        const res = await fetch(url, {
+          headers: { "x-api-key": tenant_api_key },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const mapped = (data?.historial || []).map((h) => ({
+          id: h.id,
+          fecha: h.fecha_conciliacion,
+          tipo: [h.tipo_conciliacion],
+          tipoConciliacion: h.tipo_conciliacion,
+          version: h.version_sat,
+          procesados: h.rfcs_procesados,
+          coincidencias: h.coincidencias,
+          estado:
+            (h.estado || "").toLowerCase() === "completado"
+              ? "Completada"
+              : h.estado,
+        }));
+
+        const footer = {
+          rfc_mes: data?.rfcs_mes || 0,
+          tiempo_promedio_ms: data?.tiempo_promedio_ms || 0,
+          conciliaciones_totales: data?.conciliaciones_mes || 0,
+        };
+
+        const pageInfo = {
+          rows: mapped,
+          availableVersions: Array.from(
+            new Set(
+              (data?.historial || [])
+                .map((h) => h.version_sat)
+                .filter(Boolean)
+            )
+          ),
+          availableTipos: Array.from(
+            new Set(
+              (data?.historial || [])
+                .map((h) => h.tipo_conciliacion)
+                .filter(Boolean)
+            )
+          ),
+          totalPages: data?.total_paginas ?? 1,
+          footer,
+        };
+
+        setConciliacionesByPage((prev) => ({
+          ...prev,
+          [page]: pageInfo,
+        }));
+
+        return pageInfo;
+      } catch (e) {
+        setConciliacionesError(e.message || "Error cargando conciliaciones");
+        throw e;
+      } finally {
+        setConciliacionesLoading(false);
+      }
+    },
+    [tenant_api_key, conciliacionesByPage]
+  );
+
+  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+  const [rfcsByPage, setRfcsByPage] = useState({});
+  const [rfcsLoading, setRfcsLoading] = useState(false);
+  const [rfcsError, setRfcsError] = useState("");
+
+  const loadRfcs = useCallback(
+    async ({ page = 1, force = false } = {}) => {
+      if (!tenant_api_key) return;
+      if (rfcsByPage[page] && !force) return rfcsByPage[page];
+
+      try {
+        setRfcsLoading(true);
+        setRfcsError("");
+
+        const base = joinUrl(
+          VITE_APP_BACKEND,
+          VITE_TENANT_PROVEEDORES_DASHBOARD
+        );
+        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+
+        const res = await fetch(url, {
+          headers: { "x-api-key": tenant_api_key },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+
+        const statsRfc = {
+          total_rfcs: data?.total_rfcs ?? 0,
+          rfcs_activos: data?.rfcs_activos ?? 0,
+          rfcs_inactivos: data?.rfcs_inactivos ?? 0,
+          rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
+          fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
+        };
+
+        const pageInfo = {
+          rows,
+          totalPages: data?.total_paginas ?? 1,
+          stats: statsRfc,
+        };
+
+        setRfcsByPage((prev) => ({
+          ...prev,
+          [page]: pageInfo,
+        }));
+
+        return pageInfo;
+      } catch (e) {
+        setRfcsError(e.message || "Error cargando RFCs");
+        throw e;
+      } finally {
+        setRfcsLoading(false);
+      }
+    },
+    [tenant_api_key, rfcsByPage]
+  );
+
+  /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
+  const deleteProveedorGlobal = useCallback(
+    async (rfc, { wasActive = false } = {}) => {
+      if (!tenant_api_key) return;
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_DELETE_PROVEEDOR);
+      const url = `${base}/${encodeURIComponent(rfc)}`;
+
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+        },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt}`);
+      }
+
+      setRfcsByPage((prev) => {
+        const next = {};
+        for (const [pageKey, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+
+          const existed = rows.some((row) => row.rfc === rfc);
+          const newRows = rows.filter((row) => row.rfc !== rfc);
+
+          let newStats = pageInfo.stats;
+          if (existed && pageInfo.stats) {
+            newStats = {
+              ...pageInfo.stats,
+              total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
+              rfcs_activos: Math.max(
+                0,
+                (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)
+              ),
+              rfcs_inactivos: Math.max(
+                0,
+                (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)
+              ),
+            };
+          }
+
+          next[pageKey] = {
+            ...pageInfo,
+            rows: newRows,
+            stats: newStats,
+          };
+        }
+        return next;
+      });
+
+      try {
+        await loadStats({ force: true });
+        await loadAlertas({ page: 1, force: true });
+      } catch (e) {
+        console.error("Error refrescando stats/alertas tras delete:", e);
+      }
+    },
+    [tenant_api_key, loadStats, loadAlertas]
+  );
+
+  /** ---------- ADD PROVEEDORES GLOBAL ---------- */
+  const addProveedoresGlobal = useCallback(
+    async (proveedores = []) => {
+      if (!tenant_api_key) return [];
+      if (!Array.isArray(proveedores) || proveedores.length === 0) return [];
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR);
+      const res = await fetch(base, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": tenant_api_key,
+        },
+        body: JSON.stringify({ proveedores }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      let resultados = [];
+      try {
+        const data = await res.json();
+        if (Array.isArray(data?.resultados)) {
+          resultados = data.resultados;
+        }
+      } catch {
+        resultados = [];
+      }
+
+      try {
+        await Promise.all([
+          loadStats({ force: true }),
+          loadAlertas({ page: 1, force: true }),
+          loadRfcs({ page: 1, force: true }),
+        ]);
+      } catch (e) {
+        console.error("Error refrescando datos tras agregar proveedores:", e);
+      }
+
+      return resultados;
+    },
+    [tenant_api_key, loadStats, loadAlertas, loadRfcs]
+  );
+
+/** ---------- GRUPOS RFC ---------- */
+const [grupos, setGrupos] = useState([]);
+const [gruposLoading, setGruposLoading] = useState(false);
+const [gruposError, setGruposError] = useState("");
+const [gruposLoaded, setGruposLoaded] = useState(false);
+
+const loadGrupos = useCallback(
+  async ({ force = false } = {}) => {
+    if (!tenant_api_key) return [];
+    if (gruposLoaded && !force) {
+      return grupos;
+    }
+
+    try {
+      setGruposLoading(true);
+      setGruposError("");
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
+      const res = await fetch(base, {
+        headers: {
+          "x-api-key": tenant_api_key,
+        },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      const raw = Array.isArray(data?.grupos)
+        ? data.grupos
+        : Array.isArray(data)
+        ? data
+        : [];
+
+      const normalized = raw
+        .map((g, idx) => {
+          if (typeof g === "string") {
+            const name = g.trim();
+            if (!name) return null;
+            return { id: idx, nombre_grupo: name };
+          }
+
+          const name =
+            (g.nombre_grupo ?? g.nombre ?? g.name ?? "").toString().trim();
+          if (!name) return null;
+
+          return {
+            id: g.id ?? g.grupo_id ?? g.uuid ?? name,
+            nombre_grupo: name,
+          };
+        })
+        .filter(Boolean);
+
+      setGrupos(normalized);
+      setGruposLoaded(true);
+      return normalized;
+    } catch (e) {
+      setGruposError(e.message || "Error al cargar grupos");
+      throw e;
+    } finally {
+      setGruposLoading(false);
+    }
+  },
+  [tenant_api_key, gruposLoaded, grupos]
+);
+
+
+  const createGrupo = useCallback(
+    async (nombre_grupo) => {
+      if (!tenant_api_key) return null;
+      const trimmed = (nombre_grupo || "").trim();
+      if (!trimmed) return null;
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_CREAR_GRUPO);
+      const res = await fetch(base, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": tenant_api_key,
+        },
+        body: JSON.stringify({ nombre_grupo: trimmed }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      const created = await res.json();
+
+      let nuevo;
+      if (typeof created === "string") {
+        const name = created.trim() || trimmed;
+        nuevo = { id: name, nombre_grupo: name };
+      } else {
+        const name =
+          (created.nombre_grupo ?? created.nombre ?? "").toString().trim() ||
+          trimmed;
+
+        nuevo = {
+          id: created.id ?? created.grupo_id ?? created.uuid ?? name,
+          nombre_grupo: name,
+        };
+      }
+
+      setGrupos((prev) => {
+        const exists = prev.some(
+          (g) =>
+            g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase()
+        );
+        if (exists) return prev;
+        return [...prev, nuevo];
+      });
+
+      return nuevo;
+    },
+    [tenant_api_key]
+  );
+
+  const assignGrupoToRfc = useCallback(
+    async (rfc, nombre_grupo) => {
+      if (!tenant_api_key) return;
+      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
+      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": tenant_api_key,
+        },
+        body: JSON.stringify({
+          grupo: nombre_grupo || "",
+        }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      setRfcsByPage((prev) => {
+        const next = {};
+        for (const [pageKey, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+          const newRows = rows.map((row) =>
+            row.rfc === rfc ? { ...row, grupo: nombre_grupo || "" } : row
+          );
+          next[pageKey] = {
+            ...pageInfo,
+            rows: newRows,
+          };
+        }
+        return next;
+      });
+    },
+    [tenant_api_key]
+  );
+
+
+
+
+
+
+  const value = {
+    // stats
+    stats: stats || {
+      total_rfcs: 0,
+      limite_rfcs: 0,
+      alertas: 0,
+      porcentaje_uso: 0,
+      fecha_ultima_conciliacion: null,
+    },
+    statsLoading,
+    statsError,
+    loadStats,
+    // alertas
+    alertasByPage,
+    alertasLoading,
+    alertasError,
+    loadAlertas,
+    // conciliaciones
+    conciliacionesByPage,
+    conciliacionesLoading,
+    conciliacionesError,
+    loadConciliaciones,
+    // rfcs
+    rfcsByPage,
+    rfcsLoading,
+    rfcsError,
+    loadRfcs,
+    // proveedores
+    deleteProveedorGlobal,
+    addProveedoresGlobal,
+    // grupos
+    grupos,
+    gruposLoading,
+    gruposError,
+    loadGrupos,
+    createGrupo,
+    assignGrupoToRfc,
+  };
+
+  return (
+    <AppDataContext.Provider value={value}>
+      {children}
+    </AppDataContext.Provider>
+  );
+}

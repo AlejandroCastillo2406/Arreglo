@@ -1,0 +1,127 @@
+.hero{max-width:1200px;margin:5rem auto; margin-top:5rem;display:grid;grid-template-columns:1.2fr .9fr;gap:2rem;padding:0 1rem}
+.hero-copy{display: flex;flex-direction: column;justify-content: space-between;}
+.hero-copy h1{font-size:3.3rem;line-height:1.1}
+.hero-copy .highlight{color:#7fbf3a}
+.hero-copy p{font-size:1.05rem;color:#374151}
+.hero-copy .hero-cta .demo-btn:hover{transition: all 300ms; background:#7fbf3a !important; color:#fff; }
+.hero-copy .explor-plans:hover{transition: all 300ms; background:#e5e7eb;color:#374151}
+.hero-cta{display:flex;gap:.75rem;margin:1rem 0 1.25rem}
+.login-card{background:#fff;border:1px solid #e5e7eb;border-radius:1rem;padding:1.2rem;box-shadow:0 4px 30px rgba(0,0,0,.06)}
+.login-title{margin:0 0 .35rem 0}
+.login-subtitle{margin:0 0 .75rem 0;color:#6b7280;}
+.login-card label{font-size:.85rem;color:#374151;margin:.5rem 0 .25rem;display:block}
+.login-card input{width:100%;padding:.7rem .8rem;border:1px solid #e5e7eb;border-radius:.7rem}
+.login-card .row{display:flex;justify-content:space-between;align-items:center;margin:.5rem 0 1rem}
+.login-card button:hover{background:#7fbf3a;color:#fff;transition:all 300ms}
+.checkbox{display:flex !important;align-items:center;gap:.5rem}
+.features{background:#0f192a;color:#cfe3ff;margin-top:3rem;padding:2rem 0}
+.features-inner{max-width:1200px;margin:0 auto;padding:0 1rem}
+.feature-list ul{margin:0;padding-left:1.25rem;line-height:1.8}
+.feature-cards{margin-top:2rem;display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+.feature-cards article{background:#0b1322;border:1px solid rgba(255,255,255,.08);border-radius:.8rem;padding:1rem}
+.pricing{max-width:1200px;margin:3rem auto;padding:0 1rem 3rem}
+.pricing-header{text-align:center;margin-bottom:1.5rem}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:1rem;padding:1rem;position:relative}
+.card .price{font-size:2rem;font-weight:800;margin:.75rem 0}
+.card .per{font-size:.95rem;font-weight:600;color:#6b7280;margin-left:.15rem}
+.card .bullets{padding-left:1.25rem;line-height:1.9}
+.card .badge{position:absolute;top:-12px;left:1rem;background:#e9f6d9;border:1px solid #c7e7a5;padding:.2rem .5rem;border-radius:.5rem;font-size:.8rem}
+.card.popular{border-color:#cfe3ff;box-shadow:0 8px 40px rgba(0,0,0,.07)}
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 2.5rem; /* espacio para el ojo */
+}
+
+.toggle-eye {
+  position: absolute;
+  right: 0.8rem;
+  top: 56%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  color: #6b7280;
+}
+
+.toggle-eye:hover {
+  color: #374151;
+}
+
+@media (max-width: 980px){
+  .hero{grid-template-columns:1fr}
+  .features .feature-cards{grid-template-columns:1fr 1fr}
+  .tiers{grid-template-columns:1fr}
+}
+.register-steps {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.register-steps .step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.register-steps .step-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+  background: #f9fafb;
+}
+
+.register-steps .step.is-active .step-circle {
+  background: #a6d37a;
+  border-color: #7fbf3a;
+  color: white;
+}
+
+.register-steps .step.is-active .step-label {
+  color: #7fbf3a;
+  font-weight: 600;
+}
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 2.25rem;
+}
+
+.password-wrapper .toggle-eye {
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .hero-copy h1 {
+    font-size: 2.5rem;
+  }
+  .feature-cards {
+    grid-template-columns: 1fr;
+  }
+  .hero-cta{
+    flex-direction: column;
+  }
+}
+@media (max-width:400px){
+  .login-card .row{flex-direction:column;align-items:flex-start;gap:.5rem;align-items: baseline;}
+  .login-card label {margin-bottom: 10px;}
+}

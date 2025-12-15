@@ -1,0 +1,32 @@
+import React from 'react'
+import { Routes, Route } from 'react-router-dom'
+import Layout from './components/Layout.jsx'
+import Home from './pages/Home.jsx'
+import Features from './pages/Features.jsx'
+import Plans from './pages/Plans.jsx'
+import Security from './pages/Security.jsx'
+import Resources from './pages/Resources.jsx'
+import VerifyEmailPage from './pages/VerifyEmailPage.jsx'
+import {lazy , Suspense} from "react";
+
+const DashboardShell = lazy(() => import('./dashboard/DashboardShell.jsx'));
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/caracteristicas" element={<Features />} />
+        <Route path="/planes" element={<Plans />} />
+        <Route path="/seguridad" element={<Security />} />
+        <Route path="/recursos" element={<Resources />} />
+        <Route path="/verificar-email" element={<VerifyEmailPage />} />
+      </Route>
+      <Route path='/app/*' element={
+          <Suspense fallback={<div style={{ padding: 24 }}>Cargando panel…</div>}>
+            <DashboardShell />
+          </Suspense>
+        } />
+    </Routes>
+  )
+}

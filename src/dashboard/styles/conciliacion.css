@@ -1,0 +1,61 @@
+/* Estilos específicos para la vista de Conciliaciones.
+   Mantiene naming ax-* y reutiliza tokens de main-dashboard.css */
+
+/* Page title inside a flush card */
+.ax-card--flush{ padding-bottom: 12px;  }
+.ax-page-title{ margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+
+/* Toolbar */
+.ax-toolbar{ display: grid; grid-template-columns: 180px 180px 180px 120px; gap: 12px; align-items: end; }
+.ax-control{ display:flex; flex-direction:column; gap:6px; }
+.ax-control--end{ align-items:flex-end; }
+.ax-label{ font-size:12px; color: var(--muted); }
+
+.ax-select, .ax-input{ height: 36px; border-radius: 10px; border:1px solid var(--panel-border); padding: 0 12px; background:#fff; font-size:14px; cursor: pointer;}
+.ax-input-wrap{ position:relative; }
+.ax-input-icon{ position:absolute; right:10px; top:50%; translate: 0 -50%; opacity:.55; font-size:14px; }
+
+/* Dark button for Filter to match screenshot */
+.ax-btn--dark{ background:#0f172a; color:#fff; }
+.ax-btn--dark:hover{ filter:brightness(1.05); }
+
+/* Buttons */
+.ax-btn-concil, .ax-btn-dr{
+  width: 150px;
+  margin-top: 0
+}
+
+/* Chips for types */
+.ax-chip{ display:inline-block; padding:4px 8px; border-radius: 999px; font-size:12px; font-weight:700; line-height:1; border:1px solid var(--panel-border); margin-right:6px; background:#fbfcff; }
+.ax-chip--auto{ color: var(--success); background: rgba(23,178,106,.10); border-color: rgba(23,178,106,.25); }
+.ax-chip--manual{ color: #111827; background:#fff; }
+.ax-chip--burst{ color: var(--warn); background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); }
+
+/* KPIs bottom */
+.ax-grid--three{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; margin-top: 12px; }
+.ax-kpi{ display:flex; flex-direction: column; align-items:center; justify-content:center; height:88px; text-align:center; }
+.ax-kpi-label{ font-size:12px; color:var(--muted); }
+.ax-kpi-value{ font-size:22px; font-weight:800; margin-top:4px; }
+
+.rf-badge--warn { background:#FEF3C7; color:#92400E; border:1px solid #FDE68A; }
+.rf-badge--danger { background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; }
+
+.rf-alert { margin-top:8px; color:#6B7280; }
+.rf-alert--warn { background:#FFFBEB; border:1px solid #FDE68A; padding:8px 12px; border-radius:10px; color:#92400E; }
+.rf-alert--danger { background:#FEF2F2; border:1px solid #FCA5A5; padding:8px 12px; border-radius:10px; color:#991B1B; }
+
+.rf-summary { display:flex; gap:12px; justify-content:space-between; align-items:center; margin-top:12px; flex-wrap:wrap; }
+.rf-summary-right { display:flex; gap:8px; }
+
+@media (max-width: 768px) {
+
+ 
+
+ 
+  
+}
+
+
+@media (max-width: 980px){
+  .ax-toolbar{ grid-template-columns: 1fr 1fr; }
+}

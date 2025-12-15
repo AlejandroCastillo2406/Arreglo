@@ -1,0 +1,491 @@
+/* RFCs y gestión */
+
+/* Tabs */
+.ax-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 12px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.ax-tab {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 10px 12px;
+  font-weight: 600;
+  color: #111827;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.ax-tab.is-active {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* Banner */
+.ax-banner {
+  padding: 10px 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: #f3f7ff;
+  color: #1f2a44;
+  margin-bottom: 12px;
+}
+.ax-banner strong {
+  color: #0b3aa9;
+}
+
+/* KPI grid */
+.ax-grid--four {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.ax-kpi {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 88px;
+  text-align: center;
+}
+.ax-kpi-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ax-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
+/* Card unificada */
+.rf-card {
+  padding-top: 12px;
+}
+
+/* Filtros de tabla */
+.rf-filters {
+  display: grid;
+  grid-template-columns: 380px 220px 220px 1fr;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 15px;
+}
+.rf-search {
+  width: 100%;
+}
+.rf-upload {
+  background: #0f172a;
+  color: #fff;
+}
+.ax-select--sm {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
+/* Switch */
+.rf-switch {
+  --w: 34px;
+  --h: 20px;
+  --p: 2px;
+  position: relative;
+  display: inline-block;
+  width: var(--w);
+  height: var(--h);
+}
+.rf-switch input {
+  display: none;
+}
+.rf-switch span {
+  position: absolute;
+  inset: 0;
+  background: #e5e7eb;
+  border-radius: 999px;
+  transition: all 0.2s;
+}
+.rf-switch span:after {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  top: 2px;
+  left: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: all 0.2s;
+}
+.rf-switch input:checked + span {
+  background: #16a34a;
+}
+.rf-switch input:checked + span:after {
+  transform: translateX(14px);
+}
+
+/* Divider suave */
+.rf-divider {
+  height: 1px;
+  background: var(--panel-border);
+  margin: 14px 0;
+  opacity: 0.7;
+}
+
+/* Agregar RFC inline */
+.rf-add-inline,
+.rf-add-title {
+  font-weight: 700;
+}
+.rf-add-sub {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.rf-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+}
+.rf-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rf-actions {
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-direction: row;
+  display: flex;
+  gap: 8px;
+}
+
+.rf-danger {
+  color: #ef4444;
+  margin-left: 8px;
+}
+.rf-footnote {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 10px;
+}
+.rf-legal {
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 16px 0;
+}
+
+/* Compact table rows */
+.ax-table--compact thead th,
+.ax-table--compact tbody td {
+  padding: 8px 10px;
+}
+
+/* Cargar nuevos RFCs (vista dentro de pestaña) */
+
+.rf-upload-head .ax-page-title {
+  margin-bottom: 4px;
+}
+
+/* Capacidad del plan */
+.rf-capacity {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rf-capacity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rf-capacity-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rf-badge {
+  background: #eef5ff;
+  border: 1px solid var(--panel-border);
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b3aa9;
+}
+.rf-capacity-bar {
+  height: 10px;
+  background: #eef2f7;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.rf-capacity-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #60a5fa, #22c55e);
+}
+.rf-alert {
+  background: #fff8e6;
+  border: 1px solid #fde68a;
+  color: #8a6d1a;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+/* Dropzone */
+.rf-bulk .ax-card-title {
+  margin-bottom: 6px;
+}
+.rf-dropzone {
+  margin-top: 10px;
+}
+.rf-drop-dashed {
+  border: 2px dashed var(--panel-border);
+  border-radius: 14px;
+  padding: 26px;
+  text-align: center;
+  background: #fbfcff;
+}
+.rf-drop-text {
+  margin-bottom: 8px;
+  color: #111827;
+  font-weight: 600;
+}
+.rf-drop-note {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+/* Progreso */
+.rf-progress {
+  margin-top: 12px;
+}
+.rf-progressbar {
+  height: 12px;
+  background: #eef2f7;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.rf-progressbar-fill {
+  height: 100%;
+  background: #16a34a;
+}
+
+/* Stats */
+.rf-statgrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+.rf-statcard {
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: #fff;
+  padding: 14px;
+  text-align: center;
+}
+.rf-stat-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rf-stat-value {
+  font-size: 20px;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
+/* Actions */
+.rf-actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.rf-right {
+  margin-left: auto;
+}
+/* Fila que se está eliminando: fade + slide */
+.rf-row-removing {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* Tabla de RFCs: modo tarjeta en pantallas medianas y chicas */
+@media (max-width: 768px) {
+
+  .ax-card--flush{
+    padding: 10px !important;
+  }
+
+  /* Ocultamos encabezados */
+  .rf-table thead {
+    display: none;
+  }
+
+  /* Cada fila se vuelve una tarjeta */
+  .rf-table tbody tr {
+    display: block;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: #ffffff;
+    overflow: hidden;
+  }
+
+  /* Cada celda es una fila dentro de la tarjeta */
+  .rf-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 8px 10px;
+    font-size: 12px;
+    border-bottom: 1px solid #f1f3f9;
+  }
+
+  .rf-table tbody tr td:last-child {
+    border-bottom: none;
+  }
+
+  /* Label del campo (viene de data-label) */
+  .rf-table tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--muted);
+    margin-right: 8px;
+    font-size: 11px;
+    flex: 0 0 45%;
+  }
+
+  /* Valor alineado a la derecha */
+  .rf-table tbody td > * {
+    margin-left: auto;
+    max-width: 55%;
+  }
+
+  /* Ajustes para badges y botones */
+  .rf-table tbody td[data-label="Estado SAT"] .ax-badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+
+  .rf-table tbody td[data-label="Acciones"] .ax-link,
+  .rf-table tbody td[data-label="Acciones"] .rf-danger {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* SmartSelects dentro de la tarjeta */
+  .rf-table tbody td[data-label="Estado operativo"] .ax-select,
+  .rf-table tbody td[data-label="Grupo"] .ax-select {
+    width: 100%;
+  }
+
+  /* Filtros arriba: más verticales en pantallas medianas */
+  .rf-filters {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: auto;
+  }
+
+  .rf-filters > .rf-search-container {
+    grid-column: 1 / -1; /* buscador ocupa todo el ancho */
+  }
+}
+
+/* Extra ajuste para muy pequeñas (por si acaso) */
+@media (max-width: 480px) {
+  .rf-table tbody td {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+
+  .rf-table tbody td::before {
+    font-size: 10px;
+  }
+
+
+  .ss-trigger ss-trigger--sm {
+    width: 20px !important;
+  }
+
+  .rf-filters {
+    grid-template-columns: 1fr 1fr;
+    padding: 5px;
+  }
+
+  .rf-search-container {
+    grid-column: 1 / -1;
+  }
+
+  /* Selects todavía un poco más bajos */
+  .rf-filters .ax-select--sm {
+    height: 28px;
+    font-size: 11px;
+  }
+
+  /* Botón de recarga en su propia fila, alineado a la derecha */
+  .rf-refresh-btn {
+    grid-column: 2 / 3;
+    justify-self: flex-end;
+    margin-top: 4px;
+  }
+  
+}
+
+
+@media (max-width: 980px) {
+  .rf-statgrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rf-actions-row {
+    flex-wrap: wrap;
+  }
+  .rf-right {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .rf-filters {
+    grid-template-columns: 1fr 1fr 1fr 1fr auto;
+  }
+}
+@media (max-width: 900px) {
+  .ax-grid--four {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .rf-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rf-filters {
+    grid-template-columns: 1fr 1fr auto;
+    grid-auto-rows: auto;
+    align-items: end;
+    gap: 8px;
+  }
+
+  /* Buscador ocupa todo el ancho */
+  .rf-search-container {
+    grid-column: 1 / -1;
+  }
+
+  /* Los selects pequeños de filtros */
+  .rf-filters .ax-select--sm {
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .rf-filters .ax-label {
+    font-size: 11px;
+  }
+
+  /* Que nada tenga ancho mínimo raro */
+  .rf-filters .ax-control {
+    min-width: 0;
+  }
