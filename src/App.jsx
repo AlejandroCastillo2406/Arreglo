@@ -7,6 +7,7 @@ import Plans from './pages/Plans.jsx'
 import Security from './pages/Security.jsx'
 import Resources from './pages/Resources.jsx'
 import VerifyEmailPage from './pages/VerifyEmailPage.jsx'
+import ForgotPasswordPage from './pages/ForgotPassword.jsx'
 import {lazy , Suspense} from "react";
 
 const DashboardShell = lazy(() => import('./dashboard/DashboardShell.jsx'));
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="/seguridad" element={<Security />} />
         <Route path="/recursos" element={<Resources />} />
         <Route path="/verificar-email" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
       <Route path='/app/*' element={
           <Suspense fallback={<div style={{ padding: 24 }}>Cargando panel…</div>}>
