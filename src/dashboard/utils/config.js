@@ -1,5 +1,6 @@
 const config = {
     VITE_APP_BACKEND : import.meta.env.VITE_APP_BACKEND,
+    VITE_TENANT_ME : import.meta.env.VITE_TENANT_ME,
     VITE_TENANT_STATS : import.meta.env.VITE_TENANT_STATS,
     VITE_TENANT_PROVEEDORES : import.meta.env.VITE_TENANT_PROVEEDORES,
     VITE_CONCILIACION_HISTORIAL : import.meta.env.VITE_CONCILIACION_HISTORIAL,
@@ -16,6 +17,7 @@ const config = {
     VITE_REGISTRAR_USUARIO : import.meta.env.VITE_REGISTRAR_USUARIO,
     VITE_CREAR_TENANT : import.meta.env.VITE_CREAR_TENANT,
     VITE_ME : import.meta.env.VITE_ME,
+    VITE_CHANGE_PASSWORD : import.meta.env.VITE_CHANGE_PASSWORD,
     VITE_DETALLE_COMPRA: import.meta.env.VITE_DETALLE_COMPRA,
     VITE_CREAR_GRUPO: import.meta.env.VITE_CREAR_GRUPO,
     VITE_LISTAR_GRUPOS: import.meta.env.VITE_LISTAR_GRUPOS,

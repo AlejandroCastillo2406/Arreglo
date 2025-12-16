@@ -9,6 +9,7 @@ import RfcsGestionPage from '../dashboard/pages/RfcsGestionPage'
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AppDataProvider } from "./context/AppDataContext";
 import ExcedentesSuccess from "./pages/ExcedentesSuccessPage";
+import MiPerfilPage from "./pages/MiPerfilPage";
 
 export default function DashboardShell() {
   return (
@@ -23,7 +24,7 @@ export default function DashboardShell() {
               <Route path="rfcs" element={<RfcsGestionPage />} />
               <Route path="reportes" element={<ReportesPage />} />
               <Route path="plan" element={<PlanPage />} />
-              <Route path="configuracion" element={<ConfiguracionPage />} />
+              <Route path="mi-perfil" element={<MiPerfilPage />} />
               <Route path="soporte" element={<SoporteFaqPage />} />
               <Route path="success" element={<ExcedentesSuccess />} />
               {/* 404 */}
