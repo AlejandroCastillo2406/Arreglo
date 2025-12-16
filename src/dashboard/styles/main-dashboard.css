@@ -245,6 +245,92 @@ body{ margin:0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, 
   .ax-table tbody td:last-child {
     text-align: right;
   }
+
+  /*AQUI EMPIEZA */
+  .ax-modal-dialog .ax-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  /* Ocultamos el header en móvil SOLO en el modal */
+  .ax-modal-dialog .ax-table thead {
+    display: none;
+  }
+
+  /* Cada fila se vuelve una “tarjeta” */
+  .ax-modal-dialog .ax-table tbody tr {
+    display: block;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: #ffffff;
+    padding: 8px 10px;
+  }
+
+  /* Cada celda = línea: label izquierda, valor derecha */
+  .ax-modal-dialog .ax-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    font-size: 12px;
+    border-bottom: 1px solid #f1f3f9;
+  }
+
+  .ax-modal-dialog .ax-table tbody td:last-child {
+    border-bottom: none;
+  }
+
+  /* Label (cabecera) a la izquierda */
+  .ax-modal-dialog .ax-table tbody td::before {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 8px;
+  }
+
+  /* 👇 Ajusta estos textos al orden de tus columnas en el modal:
+     1: Fecha, 2: Estado SAT, 3: Contribuyente */
+  .ax-modal-dialog .ax-table tbody td:nth-child(1)::before {
+    content: "Fecha";
+  }
+
+  .ax-modal-dialog .ax-table tbody td:nth-child(2)::before {
+    content: "Estado SAT";
+  }
+
+  .ax-modal-dialog .ax-table tbody td:nth-child(3)::before {
+    content: "Contribuyente";
+  }
+
+  /* Valor alineado hacia la derecha */
+  .ax-modal-dialog .ax-table tbody td > * {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  /* Badge más compacto para que no empuje tanto */
+  .ax-modal-dialog .ax-table .ax-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .ax-modal-dialog .ax-table tbody td:nth-child(3) {
+    flex-direction: column;       /* label arriba, valor abajo */
+    align-items: flex-start;      /* todo alineado a la izquierda */
+  }
+
+  .ax-modal-dialog .ax-table tbody td:nth-child(3)::before {
+    margin-right: 0;
+    margin-bottom: 2px;           /* pequeño espacio bajo el label */
+  }
+
+  .ax-modal-dialog .ax-table tbody td:nth-child(3) > * {
+    margin-left: 0;               /* quitamos el auto-right */
+    text-align: left;             /* valor también a la izquierda */
+  }
 }
 
 
@@ -524,5 +610,7 @@ th .ax-th-sort:hover .ax-th-sort-icon {
   font-size: 14px;
   /* min-width: 600px;  <- solo si quieres que nunca se comprima demasiado */
 }
+
+
 
 
