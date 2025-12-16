@@ -9,6 +9,7 @@ const {
   VITE_APP_BACKEND,
   VITE_REGISTRAR_USUARIO,
   VITE_CREAR_TENANT,
+  VITE_SEND_FORGOT_PASSWORD
 } = config;
 
 function joinUrl(base, path) {
@@ -85,6 +86,14 @@ export default function Hero() {
   const [err, setErr] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [registerLoading, setRegisterLoading] = useState(false);
+
+    // Forgot-password modal
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState("");
+  const [forgotErr, setForgotErr] = useState("");
+
 
   //if (isAuthenticated) return <Navigate to="/app" replace />;
 
@@ -248,7 +257,38 @@ export default function Hero() {
       setRegisterLoading(false);
     }
   };
+      async function handleForgotSubmit(e) {
+    e.preventDefault();
+    if (!forgotEmail || forgotSending) return;
 
+    try {
+      setForgotSending(true);
+      setForgotErr("");
+      setForgotMsg("");
+
+      const url = joinUrl(VITE_APP_BACKEND, VITE_SEND_FORGOT_PASSWORD);
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(
+          txt || `No se pudo enviar el correo (HTTP ${res.status})`
+        );
+      }
+
+      setForgotMsg(
+        "Si el correo existe en Cumplia, te enviaremos un enlace para restablecer tu contraseña."
+      );
+    } catch (err) {
+      setForgotErr(err.message || "Error al enviar el correo.");
+    } finally {
+      setForgotSending(false);
+    }
+  }
       /* ========= Cálculo de si se puede avanzar de paso ========= */
 
   const isPasswordSecure = isStrongPassword(regPassword);
@@ -326,13 +366,26 @@ export default function Hero() {
         <label className="checkbox">
           <input type="checkbox" /> Recordarme
         </label>
-        <a
+        <button
+          type="button"
           className="small"
-          href="#"
-          style={{ color: "#6b7280", textDecoration: "underline" }}
+          style={{
+            color: "#6b7280",
+            textDecoration: "underline",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setShowForgotModal(true);
+            setForgotErr("");
+            setForgotMsg("");
+            setForgotEmail(email || "");
+          }}
         >
           ¿Olvidaste tu contraseña?
-        </a>
+        </button>
       </div>
 
       <button className="btn block dark" disabled={loginLoading}>
@@ -662,6 +715,154 @@ export default function Hero() {
           
           {mode === "login" ? renderLoginForm() : renderRegisterForm()}
         </aside>
+      )}
+             {showForgotModal && (
+        <div className="fpd-backdrop">
+          <style>{`
+            .fpd-backdrop{
+              position:fixed;
+              inset:0;
+              background:rgba(15,23,42,.76);
+              backdrop-filter:blur(10px);
+              display:flex;
+              align-items:center;
+              justify-content:center;
+              z-index:2000;
+            }
+            .fpd-modal{
+              width:100%;
+              max-width:420px;
+              background:rgba(15,23,42,.98);
+              border-radius:1.25rem;
+              border:1px solid rgba(148,163,184,.6);
+              box-shadow:0 24px 70px rgba(15,23,42,.95);
+              padding:1.6rem 1.6rem 1.5rem;
+              color:#e5e7eb;
+            }
+            .fpd-header{
+              display:flex;
+              justify-content:space-between;
+              align-items:flex-start;
+              gap:.5rem;
+              margin-bottom:.9rem;
+            }
+            .fpd-title{
+              font-size:1.1rem;
+              font-weight:600;
+            }
+            .fpd-sub{
+              font-size:.82rem;
+              color:#9ca3af;
+            }
+            .fpd-close{
+              border:none;
+              background:transparent;
+              color:#9ca3af;
+              cursor:pointer;
+              font-size:1.1rem;
+              border-radius:999px;
+              width:26px;
+              height:26px;
+              display:flex;
+              align-items:center;
+              justify-content:center;
+            }
+            .fpd-close:hover{
+              background:rgba(148,163,184,.18);
+              color:#e5e7eb;
+            }
+            .fpd-label{
+              font-size:.8rem;
+              margin-bottom:.18rem;
+              display:block;
+            }
+            .fpd-input{
+              width:100%;
+              border-radius:.8rem;
+              border:1px solid rgba(148,163,184,.6);
+              background:rgba(15,23,42,.9);
+              padding:.5rem .75rem;
+              font-size:.9rem;
+              color:#e5e7eb;
+              outline:none;
+            }
+            .fpd-input:focus{
+              border-color:#a3e635;
+              box-shadow:0 0 0 1px rgba(190,242,100,.4);
+            }
+            .fpd-btn{
+              margin-top:1rem;
+              width:100%;
+              border-radius:.9rem;
+              border:none;
+              padding:.6rem .9rem;
+              font-size:.9rem;
+              font-weight:600;
+              cursor:pointer;
+              background:linear-gradient(135deg,#a3e635,#4ade80);
+              color:#022c22;
+            }
+            .fpd-btn:disabled{
+              cursor:not-allowed;
+              filter:grayscale(.3) brightness(.85);
+              box-shadow:none;
+            }
+            .fpd-msg{
+              margin-top:.5rem;
+              font-size:.78rem;
+              color:#9ca3af;
+            }
+            .fpd-msg--err{
+              color:#fecaca;
+            }
+          `}</style>
+
+          <div className="fpd-modal">
+            <div className="fpd-header">
+              <div>
+                <div className="fpd-title">Recuperar contraseña</div>
+                <div className="fpd-sub">
+                  Ingresa el correo con el que te registraste. Te enviaremos un
+                  enlace seguro para restablecer tu contraseña.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="fpd-close"
+                onClick={() => setShowForgotModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleForgotSubmit}>
+              <label className="fpd-label">Correo electrónico</label>
+              <input
+                type="email"
+                className="fpd-input"
+                placeholder="tu@empresa.com"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                required
+              />
+
+              <button
+                type="submit"
+                className="fpd-btn"
+                disabled={!forgotEmail || forgotSending}
+              >
+                {forgotSending ? "Enviando enlace…" : "Enviar enlace de recuperación"}
+              </button>
+
+              {forgotMsg && (
+                <div className="fpd-msg">{forgotMsg}</div>
+              )}
+              {forgotErr && (
+                <div className="fpd-msg fpd-msg--err">{forgotErr}</div>
+              )}
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );
