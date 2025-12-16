@@ -5,6 +5,8 @@ import { useAuth } from "../context/AuthContext";
 
 const {
   VITE_APP_BACKEND,
+  VITE_ME,
+  VITE_TENANT_ME,
   VITE_TENANT_STATS,
   VITE_TENANT_PROVEEDORES,
   VITE_CONCILIACION_HISTORIAL,
@@ -15,6 +17,26 @@ const {
   VITE_CREAR_GRUPO,
   VITE_PROVEEDORES_EDIT
 } = config;
+
+function friendlyApiError(raw = "") {
+  let msg = (raw || "").toString().trim();
+
+  const jsonMatch = msg.match(/\{[\s\S]*\}$/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      msg =
+        (typeof parsed === "string" && parsed) ||
+        parsed?.detail ||
+        parsed?.message ||
+        parsed?.error ||
+        msg;
+    } catch {}
+  }
+
+  msg = msg.replace(/^detail\s*:\s*/i, "").replace(/^Error:\s*/i, "").trim();
+  return msg || "Ocurrió un error. Intenta de nuevo.";
+}
 
 function joinUrl(base, path) {
   if (!base) return path;
@@ -29,6 +51,174 @@ export const useAppData = () => useContext(AppDataContext);
 export function AppDataProvider({ children }) {
   const { user } = useAuth();
   const tenant_api_key = user?.tenant_api_key || null;
+
+
+  // ---------- ME (usuario) ----------
+  const [me, setMe] = useState(null);
+  const [meLoading, setMeLoading] = useState(false);
+  const [meError, setMeError] = useState("");
+
+  const getBearerToken = () =>
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null;
+
+  const loadMe = useCallback(
+    async ({ force = false } = {}) => {
+      const token = getBearerToken();
+      if (!token) return null;
+      if (me && !force) return me;
+
+      try {
+        setMeLoading(true);
+        setMeError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_ME);
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+        setMe(data);
+        return data;
+      } catch (e) {
+        setMeError(friendlyApiError(e?.message || "Error cargando tu perfil"));
+        throw e;
+      } finally {
+        setMeLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND, me]
+  );
+
+  const updateMe = useCallback(
+    async ({ nombre, apellidos, telefono } = {}) => {
+      const token = getBearerToken();
+      if (!token) return null;
+
+      const body = {
+        nombre: (nombre || "").trim(),
+        apellidos: (apellidos || "").trim(),
+        telefono: (telefono || "").trim(),
+      };
+
+      try {
+        setMeLoading(true);
+        setMeError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_ME);
+        const res = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const updated = await res.json().catch(() => null);
+
+        if (updated && typeof updated === "object") {
+          setMe((prev) => ({ ...(prev || {}), ...updated }));
+          return updated;
+        } else {
+          // si el PUT no regresa JSON
+          setMe((prev) => ({ ...(prev || {}), ...body }));
+          return body;
+        }
+      } catch (e) {
+        setMeError(friendlyApiError(e?.message || "No se pudo actualizar tu perfil"));
+        throw e;
+      } finally {
+        setMeLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND]
+  );
+
+  // ---------- TENANT ME ----------
+const [tenantMe, setTenantMe] = useState(null);
+const [tenantMeLoading, setTenantMeLoading] = useState(false);
+const [tenantMeError, setTenantMeError] = useState("");
+
+const loadTenantMe = useCallback(async ({ force = false } = {}) => {
+  if (!tenant_api_key) return;
+  if (tenantMe && !force) return tenantMe;
+
+  try {
+    setTenantMeLoading(true);
+    setTenantMeError("");
+
+    const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+    const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    setTenantMe(data);
+    return data;
+  } catch (e) {
+    setTenantMeError((e?.message || "Error cargando empresa").replace(/^detail\s*:\s*/i, "").trim());
+    throw e;
+  } finally {
+    setTenantMeLoading(false);
+  }
+}, [tenant_api_key, tenantMe]);
+
+const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {}) => {
+  if (!tenant_api_key) return;
+
+  const body = {
+    nombre_comercial: (nombre_comercial || "").trim(),
+    razon_social: (razon_social || "").trim(),
+    // 🚫 NO mandar plan_id
+  };
+
+  try {
+    setTenantMeLoading(true);
+    setTenantMeError("");
+
+    const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": tenant_api_key,
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `HTTP ${res.status}`);
+    }
+
+    const updated = await res.json().catch(() => null);
+    // si tu PUT no regresa el objeto, forzamos reload
+    if (updated && typeof updated === "object") setTenantMe(updated);
+    else await loadTenantMe({ force: true });
+
+  } catch (e) {
+    setTenantMeError((e?.message || "No se pudo actualizar la empresa").replace(/^detail\s*:\s*/i, "").trim());
+    throw e;
+  } finally {
+    setTenantMeLoading(false);
+  }
+}, [tenant_api_key, loadTenantMe]);
+
 
   /** ---------- STATS ---------- */
   const [stats, setStats] = useState(null);
@@ -556,6 +746,18 @@ const loadGrupos = useCallback(
     loadGrupos,
     createGrupo,
     assignGrupoToRfc,
+    //tenant me
+    tenantMe,
+    tenantMeLoading,
+    tenantMeError,
+    loadTenantMe,
+    updateTenantMe,
+        // me (usuario)
+    me,
+    meLoading,
+    meError,
+    loadMe,
+    updateMe,
   };
 
   return (

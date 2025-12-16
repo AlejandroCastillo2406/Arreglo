@@ -608,4 +608,189 @@
   }
 }
 
+
+/* --- NUEVOS ESTILOS PARA GRUPOS Y MODAL --- */
+
+/* Contenedor de la barra de grupos */
+.rf-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  padding-bottom: 4px; /* Espacio para scrollbar sutil */
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* El botón para agregar nuevo grupo */
+.rf-group-add-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px dashed var(--brand-600);
+  color: var(--brand-600);
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.rf-group-add-btn:hover {
+  background: #f0fdf4; /* Verde muy claro */
+  border-style: solid;
+}
+
+/* Los "Chips" de grupos existentes */
+.rf-group-chip {
+  background: #fff;
+  border: 1px solid var(--panel-border);
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  user-select: none;
+}
+.rf-group-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+/* Estilos específicos para el Modal de Crear Grupo */
+.rf-modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rf-checkbox-list-container {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #f9fafb;
+}
+
+.rf-checkbox-item {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--panel-border);
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.rf-checkbox-item:last-child {
+  border-bottom: none;
+}
+.rf-checkbox-item:hover {
+  background: #f0f9ff;
+}
+
+.rf-checkbox-item input[type="checkbox"] {
+  accent-color: var(--brand);
+  width: 16px;
+  height: 16px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+
+.rf-checkbox-label {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+}
+.rf-checkbox-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.rf-group-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 140px; /* Ancho mínimo para que no baile */
+}
+
+/* La parte superior: Nombre del grupo + Flecha */
+.rf-carousel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: #f8fafc;
+  border: 1px solid var(--panel-border);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  min-height: 32px;
+}
+
+/* Estilo del texto del grupo */
+.rf-carousel-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+}
+
+/* La flecha */
+.rf-carousel-arrow {
+  background: transparent;
+  border: none;
+  color: var(--brand);
+  font-weight: bold;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 0 0 6px;
+  display: flex;
+  align-items: center;
+  transition: transform 0.2s;
+}
+.rf-carousel-arrow:hover {
+  transform: translateX(2px);
+  color: var(--brand-600);
+}
+.rf-carousel-arrow:disabled {
+  color: var(--muted);
+  cursor: default;
+  transform: none;
+}
+
+/* Botón pequeño debajo "Asignar grupos" */
+.rf-assign-trigger {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 2px;
+}
+.rf-assign-trigger:hover {
+  color: var(--brand-600);
+}
+
+/* Estilo para cuando no hay grupo */
+.rf-no-group {
+  color: #9ca3af;
+  font-style: italic;
+  font-weight: 400;
+}
+
  

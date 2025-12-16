@@ -9,7 +9,8 @@ import RfcsGestionPage from '../dashboard/pages/RfcsGestionPage'
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AppDataProvider } from "./context/AppDataContext";
 import ExcedentesSuccess from "./pages/ExcedentesSuccessPage";
-
+import MiPerfilPage from "./pages/MiPerfilPage";
+import SoporteFaqPage from "./pages/SoporteFaqPage";
 export default function DashboardShell() {
   return (
     <AppDataProvider>
@@ -23,7 +24,7 @@ export default function DashboardShell() {
               <Route path="rfcs" element={<RfcsGestionPage />} />
               <Route path="reportes" element={<ReportesPage />} />
               <Route path="plan" element={<PlanPage />} />
-              <Route path="configuracion" element={<ConfiguracionPage />} />
+              <Route path="mi-perfil" element={<MiPerfilPage />} />
               <Route path="soporte" element={<SoporteFaqPage />} />
               <Route path="success" element={<ExcedentesSuccess />} />
               {/* 404 */}
@@ -57,23 +58,6 @@ function PlanPage(){
   );
 }
 
-function ConfiguracionPage(){
-  return (
-    <div className="ax-card">
-      <h2 className="ax-card-title">Configuración</h2>
-      <p className="ax-meta">Preferencias generales de la cuenta y la organización.</p>
-    </div>
-  );
-}
-
-function SoporteFaqPage(){
-  return (
-    <div className="ax-card">
-      <h2 className="ax-card-title">Soporte / FAQ</h2>
-      <p className="ax-meta">Encuentra respuestas rápidas y abre tickets.</p>
-    </div>
-  );
-}
 
 function NotFoundPage(){
   return (
