@@ -1,15 +1,21 @@
 // src/components/Hero.jsx
-import { useState, useEffect } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Eye,
+  EyeOff,
+  Building2,
+  UserRound,
+  BadgeCheck,
+  ShieldCheck,
+} from "lucide-react";
 import { useAuth } from "../dashboard/context/AuthContext";
 import config from "../dashboard/utils/config";
 
 const {
   VITE_APP_BACKEND,
   VITE_REGISTRAR_USUARIO,
-  VITE_CREAR_TENANT,
-  VITE_SEND_FORGOT_PASSWORD
+  VITE_SEND_FORGOT_PASSWORD,
 } = config;
 
 function joinUrl(base, path) {
@@ -18,17 +24,30 @@ function joinUrl(base, path) {
   if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
   return base + path;
 }
-const MIN_PASSWORD_LENGTH = 10; 
+
+const MIN_PASSWORD_LENGTH = 10;
+// ✅ si tu backend usa UUID, reemplaza con uno real
+const DEFAULT_PLAN_ID = 1;
 
 function isStrongPassword(password = "") {
   if (!password || password.length < MIN_PASSWORD_LENGTH) return false;
-  if (!/[A-Z]/.test(password)) return false; // mayúscula
-  if (!/[a-z]/.test(password)) return false; // minúscula
-  if (!/\d/.test(password)) return false;    // número
-  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) return false; // especial
+  if (!/[A-Z]/.test(password)) return false;
+  if (!/[a-z]/.test(password)) return false;
+  if (!/\d/.test(password)) return false;
+  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) return false;
   return true;
 }
-// Helper para mostrar un mensaje limpio sin { "detail": ... }
+
+function passwordRules(pw = "") {
+  return {
+    len: pw.length >= MIN_PASSWORD_LENGTH,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    number: /\d/.test(pw),
+    special: /[!@#$%^&*(),.?":{}|<>]/.test(pw),
+  };
+}
+
 function getFriendlyErrorMessage(error) {
   if (!error) return "Ocurrió un error inesperado.";
   const raw =
@@ -37,32 +56,67 @@ function getFriendlyErrorMessage(error) {
       : error.message || "Ocurrió un error inesperado.";
 
   let msg = raw;
-
   const jsonMatch = raw.match(/\{.*\}$/);
   if (jsonMatch) {
     try {
       const parsed = JSON.parse(jsonMatch[0]);
-      if (typeof parsed === "string") {
-        msg = parsed;
-      } else if (parsed.detail) {
-        msg = parsed.detail;
-      } else if (parsed.message) {
-        msg = parsed.message;
-      }
-    } catch {
-    }
+      if (typeof parsed === "string") msg = parsed;
+      else if (parsed.detail) msg = parsed.detail;
+      else if (parsed.message) msg = parsed.message;
+    } catch {}
   }
-
   return msg.replace(/^Error:\s*/i, "").trim();
 }
 
+/** ✅ Circulitos verdes premium */
+function RuleDot({ ok, label }) {
+  return (
+    <div className="ax-pw-rule">
+      <span className={"ax-pw-dot " + (ok ? "is-ok" : "")} />
+      <span className={"ax-pw-text " + (ok ? "is-ok" : "")}>{label}</span>
+    </div>
+  );
+}
+
+/** ✅ RFC helpers */
+function normalizeRfc(rfc = "") {
+  return (rfc || "").toUpperCase().replace(/\s+/g, "").trim();
+}
+
+function rfcRules(tipoPersona, rfcRaw) {
+  const rfc = normalizeRfc(rfcRaw);
+  const isMoral = tipoPersona === "moral";
+  const isFisica = tipoPersona === "fisica";
+
+  const lenOk = isMoral ? rfc.length === 12 : isFisica ? rfc.length === 13 : false;
+
+  const moralPattern = /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/;
+  const fisicaPattern = /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/;
+
+  const patternOk =
+    isMoral ? moralPattern.test(rfc) : isFisica ? fisicaPattern.test(rfc) : false;
+
+  const datePartOk = (() => {
+    if (!lenOk) return false;
+    const yymmdd = isMoral ? rfc.slice(3, 9) : rfc.slice(4, 10);
+    if (!/^\d{6}$/.test(yymmdd)) return false;
+    const mm = parseInt(yymmdd.slice(2, 4), 10);
+    const dd = parseInt(yymmdd.slice(4, 6), 10);
+    if (!(mm >= 1 && mm <= 12)) return false;
+    if (!(dd >= 1 && dd <= 31)) return false;
+    return true;
+  })();
+
+  const ok = !!tipoPersona && lenOk && patternOk && datePartOk;
+  return { normalized: rfc, lenOk, patternOk, datePartOk, ok };
+}
 
 export default function Hero() {
   const { login, isAuthenticated, loading: loginLoading } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState("login"); // "login" | "register"
-  const [registerStep, setRegisterStep] = useState(1); // 1 = usuario, 2 = empresa
+  const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
 
   // --- Login state ---
   const [email, setEmail] = useState("");
@@ -76,7 +130,8 @@ export default function Hero() {
   const [regPassword, setRegPassword] = useState("");
   const [regPassword2, setRegPassword2] = useState("");
 
-  // --- Registro: tenant ---
+  // --- Registro: persona/empresa ---
+  const [tipoPersona, setTipoPersona] = useState(""); // "moral" | "fisica"
   const [tenantRfc, setTenantRfc] = useState("");
   const [tenantNombreComercial, setTenantNombreComercial] = useState("");
   const [tenantRazonSocial, setTenantRazonSocial] = useState("");
@@ -87,25 +142,28 @@ export default function Hero() {
   const [successMsg, setSuccessMsg] = useState("");
   const [registerLoading, setRegisterLoading] = useState(false);
 
-    // Forgot-password modal
+  // Forgot-password modal
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotMsg, setForgotMsg] = useState("");
   const [forgotErr, setForgotErr] = useState("");
 
-
-  //if (isAuthenticated) return <Navigate to="/app" replace />;
-
-  // ⏱️ Autocerrar errores a los 5 segundos
+  // ⏱️ Autocerrar errores
   useEffect(() => {
     if (!err) return;
     const t = setTimeout(() => setErr(""), 4000);
     return () => clearTimeout(t);
   }, [err]);
 
-  /* =============== LOGIN =============== */
+  /* ========= Step 1: reglas password con dots ========= */
+  const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
+  const pwMatch =
+    regPassword.trim().length > 0 &&
+    regPassword2.trim().length > 0 &&
+    regPassword === regPassword2;
 
+  /* =============== LOGIN =============== */
   const onLoginSubmit = async (e) => {
     e.preventDefault();
     setErr("");
@@ -119,9 +177,8 @@ export default function Hero() {
     }
   };
 
-  /* =============== REGISTRO (PASO 1 → PASO 2) =============== */
-
-   const handleNextRegisterStep = (e) => {
+  /* =============== REGISTRO: STEP 1 -> STEP 2 =============== */
+  const handleNextRegisterStep = (e) => {
     e.preventDefault();
     setErr("");
     setSuccessMsg("");
@@ -150,30 +207,86 @@ export default function Hero() {
     setRegisterStep(2);
   };
 
+  /* =============== REGISTRO: STEP 2 -> STEP 3 =============== */
+  const handleNextPersonaStep = (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
 
-  /* =============== REGISTRO (SUBMIT FINAL) =============== */
+    if (!tipoPersona) {
+      setErr("Selecciona si eres Persona Física o Persona Moral.");
+      return;
+    }
+
+    if (tipoPersona === "fisica") {
+      setTenantRazonSocial("");
+    }
+    const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test((regEmail || "").trim());
+    if (!emailOk) {
+      setErr("Ingresa un correo válido (ej: usuario@dominio.com).");
+      return;
+    }
+
+    setRegisterStep(3);
+  };
+
+  /* =============== REGISTRO FINAL (STEP 3) =============== */
+  const rfcCheck = useMemo(
+    () => rfcRules(tipoPersona, tenantRfc),
+    [tipoPersona, tenantRfc]
+  );
 
   const onRegisterSubmit = async (e) => {
     e.preventDefault();
     setErr("");
     setSuccessMsg("");
 
-    if (!tenantRfc || !tenantRazonSocial) {
-      setErr("El RFC y la razón social de la empresa son obligatorios.");
+    if (!tipoPersona) {
+      setErr("Selecciona tipo de persona.");
+      return;
+    }
+
+    if (!tenantRfc) {
+      setErr("El RFC es obligatorio.");
+      return;
+    }
+
+    if (!rfcCheck.ok) {
+      setErr(
+        tipoPersona === "moral"
+          ? "RFC inválido: Persona Moral debe ser de 12 caracteres y formato correcto."
+          : "RFC inválido: Persona Física debe ser de 13 caracteres y formato correcto."
+      );
+      return;
+    }
+
+    if (tipoPersona === "moral" && !tenantRazonSocial) {
+      setErr("La razón social es obligatoria para Persona Moral.");
       return;
     }
 
     try {
       setRegisterLoading(true);
 
-      /* 1) Registrar usuario */
       const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
+      const fullName = `${regNombre} ${regApellidos}`.trim();
+
       const registerBody = {
         nombre: regNombre,
         apellidos: regApellidos,
         email: regEmail,
         password: regPassword,
         telefono: regTelefono,
+
+        tipo_persona: tipoPersona,
+        rfc: rfcCheck.normalized,
+        razon_social: tipoPersona === "moral" ? tenantRazonSocial : fullName,
+        nombre_comercial:
+          tipoPersona === "moral"
+            ? tenantNombreComercial || tenantRazonSocial
+            : tenantNombreComercial || fullName,
+
+        plan_id: DEFAULT_PLAN_ID,
       };
 
       const regRes = await fetch(registerUrl, {
@@ -184,68 +297,12 @@ export default function Hero() {
 
       if (!regRes.ok) {
         const txt = await regRes.text().catch(() => "");
-        throw new Error(
-          `Error al registrar usuario (HTTP ${regRes.status}) ${txt || ""}`
-        );
+        throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
       }
 
-      /* 2) Login “manual” SOLO para obtener el token */
-      const rawLoginUrl = joinUrl(VITE_APP_BACKEND, "/api/v1/auth/login");
-      const rawLoginRes = await fetch(rawLoginUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: regEmail, password: regPassword }),
-      });
-
-      if (!rawLoginRes.ok) {
-        const txt = await rawLoginRes.text().catch(() => "");
-        throw new Error(
-          `Usuario creado, pero hubo un error al obtener el token (HTTP ${rawLoginRes.status}) ${txt || ""}`
-        );
-      }
-
-      const rawAuth = await rawLoginRes.json();
-      const token =
-        rawAuth?.access_token ||
-        rawAuth?.token ||
-        rawAuth?.jwt ||
-        rawAuth?.id_token;
-
-      if (!token) {
-        throw new Error(
-          "No se pudo obtener el access token después de registrar al usuario."
-        );
-      }
-
-      /* 3) Crear tenant con ese token, plan_id = 1 */
-      const tenantUrl = joinUrl(VITE_APP_BACKEND, VITE_CREAR_TENANT);
-      const tenantBody = {
-        rfc: tenantRfc,
-        nombre_comercial: tenantNombreComercial || tenantRazonSocial,
-        razon_social: tenantRazonSocial,
-        plan_id: 1,
-      };
-
-      const tenantRes = await fetch(tenantUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(tenantBody),
-      });
-
-      if (!tenantRes.ok) {
-        const txt = await tenantRes.text().catch(() => "");
-        throw new Error(
-          `Usuario creado, pero error al crear el tenant (HTTP ${tenantRes.status}) ${txt || ""}`
-        );
-      }
-
-      /* 4) Login "real" para guardar sesión en LS */
       await login({ email: regEmail, password: regPassword });
 
-      setSuccessMsg("Cuenta y empresa creadas. Configurando tu espacio…");
+      setSuccessMsg("Cuenta creada. Configurando tu espacio…");
       navigate("/app", { replace: true });
 
       setRegPassword("");
@@ -257,7 +314,9 @@ export default function Hero() {
       setRegisterLoading(false);
     }
   };
-      async function handleForgotSubmit(e) {
+
+  /* =============== FORGOT PASSWORD =============== */
+  async function handleForgotSubmit(e) {
     e.preventDefault();
     if (!forgotEmail || forgotSending) return;
 
@@ -283,57 +342,30 @@ export default function Hero() {
       setForgotMsg(
         "Si el correo existe en Cumplia, te enviaremos un enlace para restablecer tu contraseña."
       );
-    } catch (err) {
-      setForgotErr(err.message || "Error al enviar el correo.");
+    } catch (err2) {
+      setForgotErr(err2.message || "Error al enviar el correo.");
     } finally {
       setForgotSending(false);
     }
   }
-      /* ========= Cálculo de si se puede avanzar de paso ========= */
 
+  /* ========= Cálculos UI ========= */
   const isPasswordSecure = isStrongPassword(regPassword);
-  const passwordsMatch =
-    regPassword && regPassword2 && regPassword === regPassword2;
-
   const passwordsDontMatch =
     regPassword && regPassword2 && regPassword !== regPassword2;
-
   const hasUserData = regNombre && regApellidos && regEmail && regTelefono;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test((regEmail || "").trim());
 
   const canGoNext =
-    hasUserData && passwordsMatch && isPasswordSecure && !registerLoading;
+    hasUserData &&
+    regPassword &&
+    regPassword2 &&
+    regPassword === regPassword2 &&
+    isPasswordSecure &&
+    !registerLoading &&
+    emailOk;
 
   /* =============== UI: LOGIN FORM =============== */
-
-
-  const renderWelcomeBack = () => (
-    <div style={{ textAlign: "center", padding: "2rem 1rem" }}>
-      <h3 style={{ color: "blue", marginBottom: "1rem" }}>¡Hola de nuevo!</h3>
-      <p style={{ color: "green", marginBottom: "2rem" }}>
-        Ya tienes una sesión activa en Cumplia.
-      </p>
-      <button 
-        className="btn block dark" 
-        onClick={() => navigate("/app")}
-        style={{ marginBottom: "1rem" }}
-      >
-        Ir a mi Dashboard
-      </button>
-      {/* <button 
-        className="btn block" 
-        style={{ background: "transparent", border: "1px solid #4b5563", color: "white" }}
-        onClick={() => {
-           // Opcional: Si quieres permitir cerrar sesión desde aquí
-           // logout(); 
-           // navigate(0);
-           navigate("/app"); // O simplemente llevar al dashboard
-        }}
-      >
-        Continuar trabajando
-      </button> */}
-    </div>
-  );
-
   const renderLoginForm = () => (
     <form onSubmit={onLoginSubmit}>
       <p className="login-subtitle">Inicia sesión para continuar</p>
@@ -366,6 +398,7 @@ export default function Hero() {
         <label className="checkbox">
           <input type="checkbox" /> Recordarme
         </label>
+
         <button
           type="button"
           className="small"
@@ -418,31 +451,51 @@ export default function Hero() {
     </form>
   );
 
-  /* =============== UI: REGISTRO FORM (2 PASOS) =============== */
-
- const renderRegisterForm = () => (
+  /* =============== UI: REGISTRO FORM (3 PASOS) =============== */
+  const renderRegisterForm = () => (
     <form
-      onSubmit={registerStep === 1 ? handleNextRegisterStep : onRegisterSubmit}
+      onSubmit={
+        registerStep === 1
+          ? handleNextRegisterStep
+          : registerStep === 2
+          ? handleNextPersonaStep
+          : onRegisterSubmit
+      }
     >
       <p className="login-subtitle">
         {registerStep === 1
           ? "Crea tu cuenta"
-          : "Configura tu empresa para empezar"}
+          : registerStep === 2
+          ? "Selecciona tu tipo de persona"
+          : "Configura tus datos fiscales"}
       </p>
 
       {/* Stepper suave */}
       <div className="register-steps">
-        <div className={`step ${registerStep === 1 ? "is-active" : ""}`}>
+        <div
+          className={`step ${registerStep === 1 ? "is-active" : ""} ${
+            registerStep > 1 ? "is-done" : ""
+          }`}
+        >
           <div className="step-circle">1</div>
           <div className="step-label">Cuenta</div>
         </div>
-        <div className={`step ${registerStep === 2 ? "is-active" : ""}`}>
+        <div
+          className={`step ${registerStep === 2 ? "is-active" : ""} ${
+            registerStep > 2 ? "is-done" : ""
+          }`}
+        >
           <div className="step-circle">2</div>
-          <div className="step-label">Empresa</div>
+          <div className="step-label">Persona</div>
+        </div>
+        <div className={`step ${registerStep === 3 ? "is-active" : ""}`}>
+          <div className="step-circle">3</div>
+          <div className="step-label">Datos</div>
         </div>
       </div>
 
-            {registerStep === 1 && (
+      {/* STEP 1 */}
+      {registerStep === 1 && (
         <>
           <label>Nombre</label>
           <input
@@ -492,36 +545,15 @@ export default function Hero() {
               style={{
                 borderColor:
                   regPassword.length > 0 && !isPasswordSecure
-                    ? "#ef4444" // rojo si es débil
+                    ? "#ef4444"
                     : undefined,
               }}
             />
-            <span
-              className="toggle-eye"
-              onClick={() => setShowPass((v) => !v)}
-            >
+            <span className="toggle-eye" onClick={() => setShowPass((v) => !v)}>
               {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
             </span>
           </div>
 
-          {/* Mensaje de requisitos */}
-          <p
-            style={{
-              fontSize: "0.75rem",
-              marginTop: 4,
-              color:
-                regPassword.length > 0 && !isPasswordSecure
-                  ? "#ef4444" // rojo si no cumple
-                  : isPasswordSecure
-                  ? "#16a34a" // verde si todo OK
-                  : "#9ca3af", // gris neutro
-            }}
-          >
-            Debe tener al menos {MIN_PASSWORD_LENGTH} caracteres, una mayúscula,
-            una minúscula, un número y un carácter especial.
-          </p>
-
-          {/* REPETIR CONTRASEÑA */}
           <label>Repetir contraseña</label>
           <input
             type={showPass ? "text" : "password"}
@@ -532,22 +564,31 @@ export default function Hero() {
             style={{
               borderColor:
                 passwordsDontMatch && regPassword2.length > 0
-                  ? "#ef4444" // rojo si no coinciden
+                  ? "#ef4444"
                   : undefined,
             }}
           />
 
-          {passwordsDontMatch && regPassword2.length > 0 && (
-            <p
-              style={{
-                fontSize: "0.75rem",
-                marginTop: 4,
-                color: "#ef4444",
-              }}
-            >
-              Las contraseñas no coinciden. Asegúrate de que sean idénticas.
-            </p>
-          )}
+          {/* ✅ Caja premium con dots */}
+          <div className="ax-pw-box">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <ShieldCheck size={16} />
+              </span>
+              Requisitos de contraseña
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={pwRules.len}
+                label={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+              />
+              <RuleDot ok={pwRules.upper} label="Una mayúscula" />
+              <RuleDot ok={pwRules.lower} label="Una minúscula" />
+              <RuleDot ok={pwRules.number} label="Un número" />
+              <RuleDot ok={pwRules.special} label="Un carácter especial" />
+              <RuleDot ok={pwMatch} label="Coinciden" />
+            </div>
+          </div>
 
           <button
             style={{
@@ -564,43 +605,77 @@ export default function Hero() {
         </>
       )}
 
-
-
+      {/* STEP 2: SELECTOR PREMIUM (CLARITO) */}
       {registerStep === 2 && (
         <>
-          <label>RFC</label>
-          <input
-            type="text"
-            placeholder="EMP800101XXX"
-            required
-            value={tenantRfc}
-            onChange={(e) => setTenantRfc(e.target.value.toUpperCase())}
-          />
+          <div className="ax-persona-head">
+            <div className="ax-persona-title">Tipo de persona</div>
+            <div className="ax-persona-sub">
+              Elige una opción para configurar tus datos fiscales.
+            </div>
+          </div>
 
-          <label>Razón social</label>
-          <input
-            type="text"
-            placeholder="Empresa Ejemplo SA de CV"
-            required
-            value={tenantRazonSocial}
-            onChange={(e) => setTenantRazonSocial(e.target.value)}
-          />
+          <div className="ax-persona-grid ax-persona-grid--light">
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "moral" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("moral")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--moral">
+                  <Building2 size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "moral" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
 
-          <label>Nombre comercial (opcional)</label>
-          <input
-            type="text"
-            placeholder="Nombre comercial"
-            value={tenantNombreComercial}
-            onChange={(e) => setTenantNombreComercial(e.target.value)}
-          />
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">Moral</div>
 
-          <div
-            style={{
-              display: "flex",
-              gap: "0.5rem",
-              marginTop: "15px",
-            }}
-          >
+              <div className="ax-persona-rules">
+                <RuleDot ok={tipoPersona === "moral"} label="Empresa / organización" />
+                <RuleDot ok={tipoPersona === "moral"} label="RFC 12 caracteres" />
+                <RuleDot ok={tipoPersona === "moral"} label="Razón social obligatoria" />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "fisica" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("fisica")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--fisica">
+                  <UserRound size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "fisica" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
+
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">Física</div>
+
+              <div className="ax-persona-rules">
+                <RuleDot ok={tipoPersona === "fisica"} label="Cuenta personal" />
+                <RuleDot ok={tipoPersona === "fisica"} label="RFC 13 caracteres" />
+                <RuleDot ok={tipoPersona === "fisica"} label="Nombre fiscal automático" />
+              </div>
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
             <button
               type="button"
               className="btn"
@@ -610,17 +685,124 @@ export default function Hero() {
             >
               ← Atrás
             </button>
+
             <button
               className="btn dark"
               style={{ flex: 1 }}
               type="submit"
+              disabled={!tipoPersona || registerLoading}
+            >
+              Continuar
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* STEP 3 */}
+      {registerStep === 3 && (
+        <>
+          {/* ✅ Arriba: tipo de persona elegido */}
+          <div className="ax-step3-pill">
+            <span className="ax-step3-pill-ic">
+              {tipoPersona === "moral" ? <Building2 size={16} /> : <UserRound size={16} />}
+            </span>
+            {tipoPersona === "moral" ? "Persona Moral" : "Persona Física"}
+          </div>
+
+          <label>RFC</label>
+          <input
+            type="text"
+            placeholder={tipoPersona === "moral" ? "EMP800101XXX" : "GARC900101ABC"}
+            required
+            value={tenantRfc}
+            onChange={(e) => setTenantRfc(normalizeRfc(e.target.value))}
+            style={{
+              borderColor:
+                tenantRfc.length > 0 && !rfcCheck.ok ? "#ef4444" : undefined,
+            }}
+          />
+
+          {/* ✅ Caja RFC CLARA / HOMOGÉNEA */}
+          <div className="ax-pw-box ax-rfc-box--light">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <BadgeCheck size={16} />
+              </span>
+              Validación RFC
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={rfcCheck.lenOk}
+                label={tipoPersona === "moral" ? "12 caracteres (Moral)" : "13 caracteres (Física)"}
+              />
+              <RuleDot ok={rfcCheck.patternOk} label="Formato correcto" />
+              <RuleDot ok={rfcCheck.datePartOk} label="Fecha válida (YYMMDD)" />
+            </div>
+          </div>
+
+          {tipoPersona === "moral" ? (
+            <>
+              <label>Razón social</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo S.A. de C.V."
+                required
+                value={tenantRazonSocial}
+                onChange={(e) => setTenantRazonSocial(e.target.value)}
+              />
+
+              <label>Nombre comercial (opcional)</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          ) : (
+            <>
+              <div className="ax-fiscal-hint">
+                <strong>Nombre fiscal:</strong>{" "}
+                {(regNombre + " " + regApellidos).trim() || "—"} <br />
+                <span>(Se toma automáticamente de tu cuenta)</span>
+              </div>
+
+              <label style={{ marginTop: 12 }}>Nombre comercial (opcional)</label>
+              <input
+                type="text"
+                placeholder="Tu marca / alias (opcional)"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          )}
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1, background: "#f3f4f6", color: "#111827" }}
+              onClick={() => setRegisterStep(2)}
               disabled={registerLoading}
+            >
+              ← Atrás
+            </button>
+            <button
+              className="btn dark"
+              style={{ flex: 1 }}
+              type="submit"
+              disabled={
+                registerLoading ||
+                !rfcCheck.ok ||
+                (tipoPersona === "moral" && !tenantRazonSocial)
+              }
             >
               {registerLoading ? "Creando cuenta..." : "Crear cuenta"}
             </button>
           </div>
         </>
       )}
+
       <p className="small center" style={{ marginTop: "15px" }}>
         ¿Ya tienes cuenta?{" "}
         <button
@@ -644,38 +826,205 @@ export default function Hero() {
           Inicia sesión
         </button>
       </p>
+
+      {/* ✅ Estilos premium homogéneos */}
+      <style>{`
+        /* ========== Dots + boxes (homogéneo) ========== */
+        .ax-pw-box{
+          margin-top:12px;
+          border:1px solid rgba(34,197,94,.28);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          border-radius:16px;
+          padding:12px;
+        }
+        .ax-pw-title{
+          display:flex;
+          align-items:center;
+          gap:8px;
+          font-weight:900;
+          font-size:13px;
+          margin-bottom:8px;
+          color:#111827;
+        }
+        .ax-pw-title-ic{
+          width:26px; height:26px;
+          border-radius:10px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.25);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+        .ax-pw-rules{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap:8px 12px;
+        }
+        .ax-pw-rule{ display:flex; align-items:center; gap:10px; }
+        .ax-pw-dot{
+          width:12px; height:12px; border-radius:999px;
+          background:#e5e7eb;
+          box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
+          transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+        }
+        .ax-pw-dot.is-ok{
+          background: #22c55e;
+          box-shadow: 0 10px 24px rgba(34,197,94,.22);
+          transform: scale(1.08);
+        }
+        .ax-pw-text{
+          font-size:12px;
+          color:#6b7280;
+          transition: color .18s ease;
+          font-weight:650;
+        }
+        .ax-pw-text.is-ok{
+          color:#14532d;
+          font-weight:900;
+        }
+        @media (max-width:520px){
+          .ax-pw-rules{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 2 (cards claras) ========== */
+        .ax-persona-head{ margin: 8px 0 10px; }
+        .ax-persona-title{
+          font-weight: 950;
+          color: #111827; /* 👈 más oscuro */
+          font-size: 1rem;
+        }
+        .ax-persona-sub{
+          font-size: .85rem;
+          color: #6b7280;
+          margin-top: 2px;
+        }
+        .ax-persona-grid{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+          margin-top: 10px;
+        }
+        .ax-persona-card--light{
+          text-align:left;
+          border: 1px solid rgba(17,24,39,.10);
+          background: #ffffff;
+          border-radius: 18px;
+          padding: 14px;
+          cursor:pointer;
+          color: #111827;
+          position:relative;
+          overflow:hidden;
+          box-shadow: 0 18px 40px rgba(17,24,39,.06);
+          transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+        .ax-persona-card--light:hover{
+          transform: translateY(-2px);
+          border-color: rgba(34,197,94,.35);
+          box-shadow: 0 22px 54px rgba(34,197,94,.10);
+        }
+        .ax-persona-card--light.is-selected{
+          border-color: rgba(34,197,94,.65);
+          box-shadow: 0 26px 70px rgba(34,197,94,.14);
+        }
+        .ax-persona-card--light::before{
+          content:"";
+          position:absolute;
+          right:-120px;
+          top:-120px;
+          width: 260px;
+          height: 260px;
+          border-radius: 999px;
+          background: radial-gradient(circle at 30% 30%, rgba(34,197,94,.18), rgba(34,197,94,0));
+          pointer-events:none;
+        }
+
+        .ax-persona-top{
+          display:flex;
+          align-items:flex-start;
+          justify-content:space-between;
+          margin-bottom: 10px;
+        }
+        .ax-persona-ic--light{
+          width: 42px;
+          height: 42px;
+          border-radius: 14px;
+          display:grid;
+          place-items:center;
+          border: 1px solid rgba(17,24,39,.10);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#14532d;
+        }
+        .ax-persona-ic--fisica{
+          background: linear-gradient(180deg, rgba(59,130,246,.10), rgba(255,255,255,.92));
+          color:#1e3a8a;
+        }
+        .ax-persona-badge--light{
+          color: rgba(34,197,94,.95);
+        }
+
+        .ax-persona-kicker--dark{
+          font-size: .78rem;
+          color: #6b7280;
+          font-weight: 800;
+        }
+        .ax-persona-name--dark{
+          font-size: 1.1rem;
+          font-weight: 950;
+          margin-top: 2px;
+          color: #111827;
+        }
+
+        @media (max-width: 860px){
+          .ax-persona-grid{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 3 pill (tipo persona) ========== */
+        .ax-step3-pill{
+          display:flex;
+          align-items:center;
+          gap:10px;
+          padding:10px 12px;
+          border-radius:999px;
+          border:1px solid rgba(34,197,94,.25);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#111827;
+          font-weight:950;
+          margin: 4px 0 12px;
+        }
+        .ax-step3-pill-ic{
+          width:28px; height:28px;
+          border-radius:999px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.22);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+
+        /* Step 3: fiscal hint */
+        .ax-fiscal-hint{
+          margin-top:10px;
+          border-radius:12px;
+          padding:10px 12px;
+          background: rgba(34,197,94,.08);
+          border:1px solid rgba(34,197,94,.22);
+          color:#111827;
+          font-size:.85rem;
+        }
+        .ax-fiscal-hint span{ color:#6b7280; }
+
+        /* Ajuste específico: la caja RFC usa mismo look */
+        .ax-rfc-box--light{
+          border-color: rgba(34,197,94,.28);
+        }
+          
+      `}</style>
     </form>
   );
 
   return (
-    <section 
-      className="hero"
-      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
-      style={isAuthenticated ? { 
-        display: 'flex', 
-        flexDirection: 'column', 
-        justifyContent: 'center',
-        marginTop: '0', 
-        marginBottom: '0', 
-        alignItems: 'center', 
-        textAlign: 'center',
-        minHeight: '60vh' // Asegura que tenga buena altura vertical
-      } : {}}
-    >
-      <div 
-        className="hero-copy"
-        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
-        style={isAuthenticated ? { 
-            width: '100%',          // Rompe la restricción de ancho del CSS
-            maxWidth: '900px',      // Un ancho máximo cómodo para leer
-            margin: '0 auto',
-            marginTop: '0',
-            marginBottom: '0',
-            textAlign: 'center', 
-            padding: '0 20px',      // Un poco de aire a los lados
-            flex: 'none'            // Evita que flexbox lo encoja
-        } : {}}
-      >
+    <section className="hero">
+      <div className="hero-copy">
         <h1>
           Cumple con el SAT <span className="highlight">sin exponer</span> tus datos
         </h1>
@@ -683,12 +1032,8 @@ export default function Hero() {
           Alertas tempranas antes de que salgan las listas. Conciliación
           automática con cada versión del SAT y tokenización por tenant.
         </p>
-        
-        <div 
-          className="hero-cta"
-          // 🟢 CAMBIO CLAVE 3: Centramos los botones
-          style={isAuthenticated ? { justifyContent: 'center', margin: '2rem auto' } : {}}
-        >
+
+        <div className="hero-cta">
           <a
             className="btn demo-btn"
             style={{ background: "#a6d37a", color: "white" }}
@@ -700,23 +1045,51 @@ export default function Hero() {
             Explorar planes
           </a>
         </div>
-        
+
         <p className="muted small">
-          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario ·
-          Validado por expertos.
+          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario · Validado por expertos.
         </p>
       </div>
 
-      {/* 🟢 CONDICIÓN: Solo mostramos el login si NO está autenticado */}
       {!isAuthenticated && (
         <aside className="login-card">
-          {err && <div className="ax-login-error" style={{ marginBottom: 8, color: "white", background: "red", padding: "10px", borderRadius: "8px", fontSize: "0.9rem" }}>{err}</div>}
-          {successMsg && <div className="ax-login-success" style={{ marginBottom: 8, background: "#ecfdf3", border: "1px solid #bbf7d0", padding: "0.5rem 0.75rem", borderRadius: "0.5rem", fontSize: "0.85rem" }}>{successMsg}</div>}
-          
+          {err && (
+            <div
+              className="ax-login-error"
+              style={{
+                marginBottom: 8,
+                color: "white",
+                background: "red",
+                padding: "10px",
+                borderRadius: "8px",
+                fontSize: "0.9rem",
+              }}
+            >
+              {err}
+            </div>
+          )}
+          {successMsg && (
+            <div
+              className="ax-login-success"
+              style={{
+                marginBottom: 8,
+                background: "#ecfdf3",
+                border: "1px solid #bbf7d0",
+                padding: "0.5rem 0.75rem",
+                borderRadius: "0.5rem",
+                fontSize: "0.85rem",
+              }}
+            >
+              {successMsg}
+            </div>
+          )}
+
           {mode === "login" ? renderLoginForm() : renderRegisterForm()}
         </aside>
       )}
-             {showForgotModal && (
+
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
         <div className="fpd-backdrop">
           <style>{`
             .fpd-backdrop{
@@ -746,14 +1119,8 @@ export default function Hero() {
               gap:.5rem;
               margin-bottom:.9rem;
             }
-            .fpd-title{
-              font-size:1.1rem;
-              font-weight:600;
-            }
-            .fpd-sub{
-              font-size:.82rem;
-              color:#9ca3af;
-            }
+            .fpd-title{ font-size:1.1rem; font-weight:600; }
+            .fpd-sub{ font-size:.82rem; color:#9ca3af; }
             .fpd-close{
               border:none;
               background:transparent;
@@ -761,21 +1128,11 @@ export default function Hero() {
               cursor:pointer;
               font-size:1.1rem;
               border-radius:999px;
-              width:26px;
-              height:26px;
-              display:flex;
-              align-items:center;
-              justify-content:center;
+              width:26px; height:26px;
+              display:flex; align-items:center; justify-content:center;
             }
-            .fpd-close:hover{
-              background:rgba(148,163,184,.18);
-              color:#e5e7eb;
-            }
-            .fpd-label{
-              font-size:.8rem;
-              margin-bottom:.18rem;
-              display:block;
-            }
+            .fpd-close:hover{ background:rgba(148,163,184,.18); color:#e5e7eb; }
+            .fpd-label{ font-size:.8rem; margin-bottom:.18rem; display:block; }
             .fpd-input{
               width:100%;
               border-radius:.8rem;
@@ -807,14 +1164,8 @@ export default function Hero() {
               filter:grayscale(.3) brightness(.85);
               box-shadow:none;
             }
-            .fpd-msg{
-              margin-top:.5rem;
-              font-size:.78rem;
-              color:#9ca3af;
-            }
-            .fpd-msg--err{
-              color:#fecaca;
-            }
+            .fpd-msg{ margin-top:.5rem; font-size:.78rem; color:#9ca3af; }
+            .fpd-msg--err{ color:#fecaca; }
           `}</style>
 
           <div className="fpd-modal">
@@ -854,12 +1205,8 @@ export default function Hero() {
                 {forgotSending ? "Enviando enlace…" : "Enviar enlace de recuperación"}
               </button>
 
-              {forgotMsg && (
-                <div className="fpd-msg">{forgotMsg}</div>
-              )}
-              {forgotErr && (
-                <div className="fpd-msg fpd-msg--err">{forgotErr}</div>
-              )}
+              {forgotMsg && <div className="fpd-msg">{forgotMsg}</div>}
+              {forgotErr && <div className="fpd-msg fpd-msg--err">{forgotErr}</div>}
             </form>
           </div>
         </div>

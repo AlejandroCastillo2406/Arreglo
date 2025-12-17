@@ -11,6 +11,7 @@ const {
   VITE_CONCILIACION_DETALLE,
   VITE_GET_CORREO,
   VITE_SEND_CONCILIACION,
+  VITE_RESEND_VERIFICATION
 } = config;
 
 function joinUrl(base, path) {
@@ -45,6 +46,8 @@ export default function ConciliacionDetallePage() {
   const { id } = useParams();
   const { state } = useLocation(); // { estado, fecha, tipo, version } desde el drawer
   const { user } = useAuth();
+  //extraer tenant_id del localstorage
+  const tenant_id = localStorage.getItem("tenant_id") || null;
   const tenant_api_key = user?.tenant_api_key || null;
 
   const [detalle, setDetalle] = useState(null);
@@ -53,6 +56,7 @@ export default function ConciliacionDetallePage() {
 
   // --- Notificación de usuarios ---
   const [showNotificar, setShowNotificar] = useState(false);
+  const [resendBusyEmail, setResendBusyEmail] = useState(""); 
   const [correos, setCorreos] = useState([]);
   const [correosLoading, setCorreosLoading] = useState(false);
   const [correosError, setCorreosError] = useState("");
@@ -236,6 +240,49 @@ export default function ConciliacionDetallePage() {
       setSending(false);
     }
   }
+async function handleResendVerification(email) {
+  if (!tenant_id) {
+    setCorreosError("No se encontró tenant_id en sesión. Vuelve a iniciar sesión o revisa /me.");
+    return;
+  }
+  if (!email) return;
+
+  try {
+    setResendBusyEmail(email);
+    setCorreosError("");
+    setSendMsg("");
+
+    const qs = new URLSearchParams({
+      tenant_id: String(tenant_id),
+      email: String(email),
+    }).toString();
+
+    const url = joinUrl(VITE_APP_BACKEND, `${VITE_RESEND_VERIFICATION}?${qs}`);
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        // NO Content-Type, porque NO estás mandando JSON
+        // ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}), // solo si tu backend lo requiere aquí
+      },
+      body: "", // body vacío como Swagger
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.detail || `Error al reenviar (HTTP ${res.status})`);
+    }
+
+    setSendMsg(data?.message || `Se reenvió el correo de verificación a ${email}.`);
+  } catch (e) {
+    setCorreosError(e.message || "No se pudo reenviar la verificación.");
+  } finally {
+    setResendBusyEmail("");
+  }
+}
+
+
 
   return (
     <>
@@ -459,13 +506,22 @@ export default function ConciliacionDetallePage() {
                       <td>{c.email}</td>
                       <td>
                         {c.email_verificado ? (
-                          <span className="ax-badge ax-badge--success">
-                            Verificado
-                          </span>
+                          <span className="ax-badge ax-badge--success">Verificado</span>
                         ) : (
-                          <span className="ax-badge ax-badge--muted">
-                            No verificado
-                          </span>
+                          <div style={{ display: "flex", gap: 8,  flexDirection:"column", justifyContent:"center" }}>
+                            <span className="ax-badge ax-badge--muted" style={{width:"fit-content"}}>No verificado</span>
+
+                            <button
+                              type="button"
+                              className="ax-btn ax-btn--ghost"
+                              style={{ padding: "6px 10px", width:"170px" }}
+                              disabled={sending || correosLoading || resendBusyEmail === c.email}
+                              onClick={() => handleResendVerification(c.email)}
+                              title="Reenviar correo de confirmación"
+                            >
+                              {resendBusyEmail === c.email ? "Reenviando…" : "Reenviar verificación"}
+                            </button>
+                          </div>
                         )}
                       </td>
                       <td>
