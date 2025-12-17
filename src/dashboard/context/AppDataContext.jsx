@@ -1,5 +1,5 @@
 // src/context/AppDataContext.jsx
-import React, { createContext, useContext, useCallback, useState } from "react";
+import React, { createContext, useContext, useCallback, useState, useEffect } from "react";
 import config from "../utils/config";
 import { useAuth } from "../context/AuthContext";
 
@@ -15,7 +15,11 @@ const {
   VITE_AGREGAR_PROVEEDOR,
   VITE_LISTAR_GRUPOS,
   VITE_CREAR_GRUPO,
-  VITE_PROVEEDORES_EDIT
+  VITE_PROVEEDORES_EDIT,
+
+  // ✅ PLANES (nuevo)
+  VITE_GET_PLANS,
+  VITE_GET_MY_PLAN,
 } = config;
 
 function friendlyApiError(raw = "") {
@@ -51,7 +55,6 @@ export const useAppData = () => useContext(AppDataContext);
 export function AppDataProvider({ children }) {
   const { user } = useAuth();
   const tenant_api_key = user?.tenant_api_key || null;
-
 
   // ---------- ME (usuario) ----------
   const [me, setMe] = useState(null);
@@ -133,7 +136,6 @@ export function AppDataProvider({ children }) {
           setMe((prev) => ({ ...(prev || {}), ...updated }));
           return updated;
         } else {
-          // si el PUT no regresa JSON
           setMe((prev) => ({ ...(prev || {}), ...body }));
           return body;
         }
@@ -148,77 +150,83 @@ export function AppDataProvider({ children }) {
   );
 
   // ---------- TENANT ME ----------
-const [tenantMe, setTenantMe] = useState(null);
-const [tenantMeLoading, setTenantMeLoading] = useState(false);
-const [tenantMeError, setTenantMeError] = useState("");
+  const [tenantMe, setTenantMe] = useState(null);
+  const [tenantMeLoading, setTenantMeLoading] = useState(false);
+  const [tenantMeError, setTenantMeError] = useState("");
 
-const loadTenantMe = useCallback(async ({ force = false } = {}) => {
-  if (!tenant_api_key) return;
-  if (tenantMe && !force) return tenantMe;
+  const loadTenantMe = useCallback(
+    async ({ force = false } = {}) => {
+      if (!tenant_api_key) return;
+      if (tenantMe && !force) return tenantMe;
 
-  try {
-    setTenantMeLoading(true);
-    setTenantMeError("");
+      try {
+        setTenantMeLoading(true);
+        setTenantMeError("");
 
-    const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
-    const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(txt || `HTTP ${res.status}`);
-    }
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(txt || `HTTP ${res.status}`);
+        }
 
-    const data = await res.json();
-    setTenantMe(data);
-    return data;
-  } catch (e) {
-    setTenantMeError((e?.message || "Error cargando empresa").replace(/^detail\s*:\s*/i, "").trim());
-    throw e;
-  } finally {
-    setTenantMeLoading(false);
-  }
-}, [tenant_api_key, tenantMe]);
+        const data = await res.json();
+        setTenantMe(data);
+        return data;
+      } catch (e) {
+        setTenantMeError(
+          (e?.message || "Error cargando empresa").replace(/^detail\s*:\s*/i, "").trim()
+        );
+        throw e;
+      } finally {
+        setTenantMeLoading(false);
+      }
+    },
+    [tenant_api_key, tenantMe]
+  );
 
-const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {}) => {
-  if (!tenant_api_key) return;
+  const updateTenantMe = useCallback(
+    async ({ nombre_comercial, razon_social } = {}) => {
+      if (!tenant_api_key) return;
 
-  const body = {
-    nombre_comercial: (nombre_comercial || "").trim(),
-    razon_social: (razon_social || "").trim(),
-    // 🚫 NO mandar plan_id
-  };
+      const body = {
+        nombre_comercial: (nombre_comercial || "").trim(),
+        razon_social: (razon_social || "").trim(),
+      };
 
-  try {
-    setTenantMeLoading(true);
-    setTenantMeError("");
+      try {
+        setTenantMeLoading(true);
+        setTenantMeError("");
 
-    const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
-    const res = await fetch(url, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": tenant_api_key,
-      },
-      body: JSON.stringify(body),
-    });
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+        const res = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": tenant_api_key,
+          },
+          body: JSON.stringify(body),
+        });
 
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(txt || `HTTP ${res.status}`);
-    }
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(txt || `HTTP ${res.status}`);
+        }
 
-    const updated = await res.json().catch(() => null);
-    // si tu PUT no regresa el objeto, forzamos reload
-    if (updated && typeof updated === "object") setTenantMe(updated);
-    else await loadTenantMe({ force: true });
-
-  } catch (e) {
-    setTenantMeError((e?.message || "No se pudo actualizar la empresa").replace(/^detail\s*:\s*/i, "").trim());
-    throw e;
-  } finally {
-    setTenantMeLoading(false);
-  }
-}, [tenant_api_key, loadTenantMe]);
-
+        const updated = await res.json().catch(() => null);
+        if (updated && typeof updated === "object") setTenantMe(updated);
+        else await loadTenantMe({ force: true });
+      } catch (e) {
+        setTenantMeError(
+          (e?.message || "No se pudo actualizar la empresa").replace(/^detail\s*:\s*/i, "").trim()
+        );
+        throw e;
+      } finally {
+        setTenantMeLoading(false);
+      }
+    },
+    [tenant_api_key, loadTenantMe]
+  );
 
   /** ---------- STATS ---------- */
   const [stats, setStats] = useState(null);
@@ -234,9 +242,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
         setStatsLoading(true);
         setStatsError("");
         const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
-        const res = await fetch(url, {
-          headers: { "x-api-key": tenant_api_key },
-        });
+        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -245,8 +251,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
           limite_rfcs: data?.limite_rfcs ?? 0,
           alertas: data?.alertas ?? 0,
           porcentaje_uso: data?.porcentaje_uso ?? 0,
-          fecha_ultima_conciliacion:
-            data?.ultima_conciliacion_fecha || "No hay fecha disponible",
+          fecha_ultima_conciliacion: data?.ultima_conciliacion_fecha || "No hay fecha disponible",
         });
       } catch (e) {
         setStatsError(e.message || "Error al cargar estadísticas");
@@ -273,23 +278,16 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
         const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
         const url = `${base}?pagina=${encodeURIComponent(page)}`;
 
-        const res = await fetch(url, {
-          headers: { "x-api-key": tenant_api_key },
-        });
+        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
         const pageInfo = {
-          proveedores: Array.isArray(data?.proveedores)
-            ? data.proveedores
-            : [],
+          proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
           totalPages: data?.total_paginas ?? 1,
         };
 
-        setAlertasByPage((prev) => ({
-          ...prev,
-          [page]: pageInfo,
-        }));
+        setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
       } catch (e) {
         setAlertasError(e.message || "Error cargando alertas");
       } finally {
@@ -307,9 +305,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
   const loadConciliaciones = useCallback(
     async ({ page = 1, force = false } = {}) => {
       if (!tenant_api_key) return;
-      if (conciliacionesByPage[page] && !force) {
-        return conciliacionesByPage[page];
-      }
+      if (conciliacionesByPage[page] && !force) return conciliacionesByPage[page];
 
       try {
         setConciliacionesLoading(true);
@@ -318,9 +314,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
         const base = joinUrl(VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL);
         const url = `${base}?pagina=${encodeURIComponent(page)}`;
 
-        const res = await fetch(url, {
-          headers: { "x-api-key": tenant_api_key },
-        });
+        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -332,10 +326,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
           version: h.version_sat,
           procesados: h.rfcs_procesados,
           coincidencias: h.coincidencias,
-          estado:
-            (h.estado || "").toLowerCase() === "completado"
-              ? "Completada"
-              : h.estado,
+          estado: (h.estado || "").toLowerCase() === "completado" ? "Completada" : h.estado,
         }));
 
         const footer = {
@@ -346,29 +337,13 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
 
         const pageInfo = {
           rows: mapped,
-          availableVersions: Array.from(
-            new Set(
-              (data?.historial || [])
-                .map((h) => h.version_sat)
-                .filter(Boolean)
-            )
-          ),
-          availableTipos: Array.from(
-            new Set(
-              (data?.historial || [])
-                .map((h) => h.tipo_conciliacion)
-                .filter(Boolean)
-            )
-          ),
+          availableVersions: Array.from(new Set((data?.historial || []).map((h) => h.version_sat).filter(Boolean))),
+          availableTipos: Array.from(new Set((data?.historial || []).map((h) => h.tipo_conciliacion).filter(Boolean))),
           totalPages: data?.total_paginas ?? 1,
           footer,
         };
 
-        setConciliacionesByPage((prev) => ({
-          ...prev,
-          [page]: pageInfo,
-        }));
-
+        setConciliacionesByPage((prev) => ({ ...prev, [page]: pageInfo }));
         return pageInfo;
       } catch (e) {
         setConciliacionesError(e.message || "Error cargando conciliaciones");
@@ -394,15 +369,10 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
         setRfcsLoading(true);
         setRfcsError("");
 
-        const base = joinUrl(
-          VITE_APP_BACKEND,
-          VITE_TENANT_PROVEEDORES_DASHBOARD
-        );
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
         const url = `${base}?pagina=${encodeURIComponent(page)}`;
 
-        const res = await fetch(url, {
-          headers: { "x-api-key": tenant_api_key },
-        });
+        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -422,11 +392,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
           stats: statsRfc,
         };
 
-        setRfcsByPage((prev) => ({
-          ...prev,
-          [page]: pageInfo,
-        }));
-
+        setRfcsByPage((prev) => ({ ...prev, [page]: pageInfo }));
         return pageInfo;
       } catch (e) {
         setRfcsError(e.message || "Error cargando RFCs");
@@ -448,9 +414,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
 
       const res = await fetch(url, {
         method: "DELETE",
-        headers: {
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-        },
+        headers: { ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}) },
       });
 
       if (!res.ok) {
@@ -471,22 +435,12 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
             newStats = {
               ...pageInfo.stats,
               total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
-              rfcs_activos: Math.max(
-                0,
-                (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)
-              ),
-              rfcs_inactivos: Math.max(
-                0,
-                (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)
-              ),
+              rfcs_activos: Math.max(0, (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)),
+              rfcs_inactivos: Math.max(0, (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)),
             };
           }
 
-          next[pageKey] = {
-            ...pageInfo,
-            rows: newRows,
-            stats: newStats,
-          };
+          next[pageKey] = { ...pageInfo, rows: newRows, stats: newStats };
         }
         return next;
       });
@@ -525,9 +479,7 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
       let resultados = [];
       try {
         const data = await res.json();
-        if (Array.isArray(data?.resultados)) {
-          resultados = data.resultados;
-        }
+        if (Array.isArray(data?.resultados)) resultados = data.resultados;
       } catch {
         resultados = [];
       }
@@ -547,70 +499,58 @@ const updateTenantMe = useCallback(async ({ nombre_comercial, razon_social } = {
     [tenant_api_key, loadStats, loadAlertas, loadRfcs]
   );
 
-/** ---------- GRUPOS RFC ---------- */
-const [grupos, setGrupos] = useState([]);
-const [gruposLoading, setGruposLoading] = useState(false);
-const [gruposError, setGruposError] = useState("");
-const [gruposLoaded, setGruposLoaded] = useState(false);
+  /** ---------- GRUPOS RFC ---------- */
+  const [grupos, setGrupos] = useState([]);
+  const [gruposLoading, setGruposLoading] = useState(false);
+  const [gruposError, setGruposError] = useState("");
+  const [gruposLoaded, setGruposLoaded] = useState(false);
 
-const loadGrupos = useCallback(
-  async ({ force = false } = {}) => {
-    if (!tenant_api_key) return [];
-    if (gruposLoaded && !force) {
-      return grupos;
-    }
+  const loadGrupos = useCallback(
+    async ({ force = false } = {}) => {
+      if (!tenant_api_key) return [];
+      if (gruposLoaded && !force) return grupos;
 
-    try {
-      setGruposLoading(true);
-      setGruposError("");
+      try {
+        setGruposLoading(true);
+        setGruposError("");
 
-      const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
-      const res = await fetch(base, {
-        headers: {
-          "x-api-key": tenant_api_key,
-        },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+        const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
+        const res = await fetch(base, { headers: { "x-api-key": tenant_api_key } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
 
-      const raw = Array.isArray(data?.grupos)
-        ? data.grupos
-        : Array.isArray(data)
-        ? data
-        : [];
+        const raw = Array.isArray(data?.grupos) ? data.grupos : Array.isArray(data) ? data : [];
 
-      const normalized = raw
-        .map((g, idx) => {
-          if (typeof g === "string") {
-            const name = g.trim();
+        const normalized = raw
+          .map((g, idx) => {
+            if (typeof g === "string") {
+              const name = g.trim();
+              if (!name) return null;
+              return { id: idx, nombre_grupo: name };
+            }
+
+            const name = (g.nombre_grupo ?? g.nombre ?? g.name ?? "").toString().trim();
             if (!name) return null;
-            return { id: idx, nombre_grupo: name };
-          }
 
-          const name =
-            (g.nombre_grupo ?? g.nombre ?? g.name ?? "").toString().trim();
-          if (!name) return null;
+            return {
+              id: g.id ?? g.grupo_id ?? g.uuid ?? name,
+              nombre_grupo: name,
+            };
+          })
+          .filter(Boolean);
 
-          return {
-            id: g.id ?? g.grupo_id ?? g.uuid ?? name,
-            nombre_grupo: name,
-          };
-        })
-        .filter(Boolean);
-
-      setGrupos(normalized);
-      setGruposLoaded(true);
-      return normalized;
-    } catch (e) {
-      setGruposError(e.message || "Error al cargar grupos");
-      throw e;
-    } finally {
-      setGruposLoading(false);
-    }
-  },
-  [tenant_api_key, gruposLoaded, grupos]
-);
-
+        setGrupos(normalized);
+        setGruposLoaded(true);
+        return normalized;
+      } catch (e) {
+        setGruposError(e.message || "Error al cargar grupos");
+        throw e;
+      } finally {
+        setGruposLoading(false);
+      }
+    },
+    [tenant_api_key, gruposLoaded, grupos]
+  );
 
   const createGrupo = useCallback(
     async (nombre_grupo) => {
@@ -621,10 +561,7 @@ const loadGrupos = useCallback(
       const base = joinUrl(VITE_APP_BACKEND, VITE_CREAR_GRUPO);
       const res = await fetch(base, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": tenant_api_key,
-        },
+        headers: { "Content-Type": "application/json", "x-api-key": tenant_api_key },
         body: JSON.stringify({ nombre_grupo: trimmed }),
       });
 
@@ -640,21 +577,12 @@ const loadGrupos = useCallback(
         const name = created.trim() || trimmed;
         nuevo = { id: name, nombre_grupo: name };
       } else {
-        const name =
-          (created.nombre_grupo ?? created.nombre ?? "").toString().trim() ||
-          trimmed;
-
-        nuevo = {
-          id: created.id ?? created.grupo_id ?? created.uuid ?? name,
-          nombre_grupo: name,
-        };
+        const name = (created.nombre_grupo ?? created.nombre ?? "").toString().trim() || trimmed;
+        nuevo = { id: created.id ?? created.grupo_id ?? created.uuid ?? name, nombre_grupo: name };
       }
 
       setGrupos((prev) => {
-        const exists = prev.some(
-          (g) =>
-            g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase()
-        );
+        const exists = prev.some((g) => g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase());
         if (exists) return prev;
         return [...prev, nuevo];
       });
@@ -672,13 +600,8 @@ const loadGrupos = useCallback(
 
       const res = await fetch(url, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": tenant_api_key,
-        },
-        body: JSON.stringify({
-          grupo: nombre_grupo || "",
-        }),
+        headers: { "Content-Type": "application/json", "x-api-key": tenant_api_key },
+        body: JSON.stringify({ grupo: nombre_grupo || "" }),
       });
 
       if (!res.ok) {
@@ -690,13 +613,8 @@ const loadGrupos = useCallback(
         const next = {};
         for (const [pageKey, pageInfo] of Object.entries(prev)) {
           const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
-          const newRows = rows.map((row) =>
-            row.rfc === rfc ? { ...row, grupo: nombre_grupo || "" } : row
-          );
-          next[pageKey] = {
-            ...pageInfo,
-            rows: newRows,
-          };
+          const newRows = rows.map((row) => (row.rfc === rfc ? { ...row, grupo: nombre_grupo || "" } : row));
+          next[pageKey] = { ...pageInfo, rows: newRows };
         }
         return next;
       });
@@ -704,10 +622,90 @@ const loadGrupos = useCallback(
     [tenant_api_key]
   );
 
+  // =========================
+  // ✅ PLANES (NUEVO)
+  // =========================
+  const [plans, setPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansError, setPlansError] = useState("");
+  const [plansLoaded, setPlansLoaded] = useState(false);
 
+  const loadPlans = useCallback(
+    async ({ force = false } = {}) => {
+      if (plansLoaded && !force) return plans;
 
+      try {
+        setPlansLoading(true);
+        setPlansError("");
 
+        const url = joinUrl(VITE_APP_BACKEND, VITE_GET_PLANS);
+        const res = await fetch(url);
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
 
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data?.planes) ? data.planes : [];
+
+        setPlans(list);
+        setPlansLoaded(true);
+        return list;
+      } catch (e) {
+        setPlansError(friendlyApiError(e?.message || "Error al cargar planes"));
+        throw e;
+      } finally {
+        setPlansLoading(false);
+      }
+    },
+    [plansLoaded, plans, VITE_APP_BACKEND, VITE_GET_PLANS]
+  );
+
+  const [myPlan, setMyPlan] = useState(null);
+  const [myPlanLoading, setMyPlanLoading] = useState(false);
+  const [myPlanError, setMyPlanError] = useState("");
+  const [myPlanLoaded, setMyPlanLoaded] = useState(false);
+
+  // ✅ si cambia la api key, es otro tenant: reset “mi plan”
+  useEffect(() => {
+    setMyPlan(null);
+    setMyPlanLoaded(false);
+    setMyPlanError("");
+    // no tocamos plans (son públicos)
+  }, [tenant_api_key]);
+
+  const loadMyPlan = useCallback(
+    async ({ force = false } = {}) => {
+      if (!tenant_api_key) return null;
+      if (myPlanLoaded && !force) return myPlan;
+
+      try {
+        setMyPlanLoading(true);
+        setMyPlanError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_GET_MY_PLAN);
+        const res = await fetch(url, {
+          headers: { "x-api-key": tenant_api_key },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => null);
+        setMyPlan(data || null);
+        setMyPlanLoaded(true);
+        return data || null;
+      } catch (e) {
+        setMyPlanError(friendlyApiError(e?.message || "Error al cargar tu plan"));
+        throw e;
+      } finally {
+        setMyPlanLoading(false);
+      }
+    },
+    [tenant_api_key, myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
+  );
 
   const value = {
     // stats
@@ -721,24 +719,29 @@ const loadGrupos = useCallback(
     statsLoading,
     statsError,
     loadStats,
+
     // alertas
     alertasByPage,
     alertasLoading,
     alertasError,
     loadAlertas,
+
     // conciliaciones
     conciliacionesByPage,
     conciliacionesLoading,
     conciliacionesError,
     loadConciliaciones,
+
     // rfcs
     rfcsByPage,
     rfcsLoading,
     rfcsError,
     loadRfcs,
+
     // proveedores
     deleteProveedorGlobal,
     addProveedoresGlobal,
+
     // grupos
     grupos,
     gruposLoading,
@@ -746,23 +749,34 @@ const loadGrupos = useCallback(
     loadGrupos,
     createGrupo,
     assignGrupoToRfc,
-    //tenant me
+
+    // tenant me
     tenantMe,
     tenantMeLoading,
     tenantMeError,
     loadTenantMe,
     updateTenantMe,
-        // me (usuario)
+
+    // me (usuario)
     me,
     meLoading,
     meError,
     loadMe,
     updateMe,
+
+    // ✅ planes (nuevo)
+    plans,
+    plansLoading,
+    plansError,
+    plansLoaded,
+    loadPlans,
+
+    myPlan,
+    myPlanLoading,
+    myPlanError,
+    myPlanLoaded,
+    loadMyPlan,
   };
 
-  return (
-    <AppDataContext.Provider value={value}>
-      {children}
-    </AppDataContext.Provider>
-  );
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

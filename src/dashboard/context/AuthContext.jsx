@@ -12,6 +12,8 @@ const LS_KEYS = {
   refresh: "axfiis_refresh_token",
   expires: "axfiis_expires_at",   // epoch ms
   user: "axfiis_user",
+  tenant: "tenant_id",
+  plan_id: "plan_id"
 };
 
 export default function AuthProvider({ children }) {
@@ -26,7 +28,7 @@ export default function AuthProvider({ children }) {
   const isAuthenticated = !!accessToken;
 
   // Guarda sesión en LS
-  const persistSession = ({ access_token, refresh_token, expires_in, user: u }) => {
+  const persistSession = ({ access_token, refresh_token, expires_in, user: u, tenant_id, plan_id }) => {
     const expiresAt = Date.now() + (Number(expires_in || 0) * 1000);
     setAccessToken(access_token);
     setRefreshToken(refresh_token || "");
@@ -37,6 +39,8 @@ export default function AuthProvider({ children }) {
     localStorage.setItem(LS_KEYS.access, access_token);
     if (refresh_token) localStorage.setItem(LS_KEYS.refresh, refresh_token);
     localStorage.setItem(LS_KEYS.expires, String(expiresAt));
+    localStorage.setItem(LS_KEYS.tenant, tenant_id);
+    localStorage.setItem(LS_KEYS.plan_id, plan_id);
   };
 
   const clearSession = () => {

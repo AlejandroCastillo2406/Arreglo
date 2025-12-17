@@ -11,6 +11,7 @@ import { AppDataProvider } from "./context/AppDataContext";
 import ExcedentesSuccess from "./pages/ExcedentesSuccessPage";
 import MiPerfilPage from "./pages/MiPerfilPage";
 import SoporteFaqPage from "./pages/SoporteFaqPage";
+import PlanPage from "./pages/PlanPage";
 export default function DashboardShell() {
   return (
     <AppDataProvider>
@@ -49,14 +50,6 @@ function ReportesPage(){
   );
 }
 
-function PlanPage(){
-  return (
-    <div className="ax-card">
-      <h2 className="ax-card-title">Plan</h2>
-      <p className="ax-meta">Uso del plan, límites y facturación.</p>
-    </div>
-  );
-}
 
 
 function NotFoundPage(){
