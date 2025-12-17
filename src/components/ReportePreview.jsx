@@ -3,7 +3,7 @@ import React from "react";
 
 export default function ReporteCumpliaPreview() {
   return (
-    <section className="rc-wrap">
+    <section className="rc-wrap" id="reporte">
       <style>{`
         .rc-wrap{
           background:var(--dark);

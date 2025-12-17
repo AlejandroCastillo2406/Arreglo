@@ -51,6 +51,23 @@ function toTitleCase(str = "") {
     .join(" ");
 }
 
+/** * Helper para normalizar los grupos de una fila en un Array.
+ * Asume que el backend devuelve un string único o quizas separado por comas.
+ * Ajusta esto si tu backend ya devuelve un array real en row.grupos.
+ */
+function getGroupsOfRow(row) {
+  if (Array.isArray(row.grupos)) return row.grupos.map(g => toTitleCase(g));
+  if (row.grupo) {
+    // Si viene como string "Grupo A, Grupo B"
+    if (typeof row.grupo === 'string' && row.grupo.includes(',')) {
+      return row.grupo.split(',').map(s => toTitleCase(s.trim()));
+    }
+    // Si es un solo string
+    return [toTitleCase(row.grupo)];
+  }
+  return [];
+}
+
 /** ================== PÁGINA PRINCIPAL ================== */
 
 export default function TusRfcsView({ setTab }) {
@@ -75,6 +92,28 @@ export default function TusRfcsView({ setTab }) {
   const [page, setPage] = useState(1);
   const [removingRfc, setRemovingRfc] = useState("");
 
+  // --- ESTADOS PARA MODALES ---
+  // 1. Crear nuevo grupo
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [selectedRfcsForGroup, setSelectedRfcsForGroup] = useState([]);
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  // 2. Asignar grupos (Modal de la tabla)
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [targetRfcData, setTargetRfcData] = useState(null); // { rfc, currentGroups: [] }
+  const [assignSelection, setAssignSelection] = useState([]); // Array de strings (nombres de grupos)
+  const [savingAssignment, setSavingAssignment] = useState(false);
+
+  // --- NUEVO: ESTADOS PARA GESTIÓN INLINE EN EL MODAL DE ASIGNAR ---
+  const [inlineNewGroupName, setInlineNewGroupName] = useState("");
+  const [inlineCreating, setInlineCreating] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState(null); // guarda el nombre del grupo que se está borrando
+
+  // --- ESTADO PARA CARRUSEL VISUAL ---
+  // Guarda el índice actual visible para cada RFC: { "RFC123": 0, "RFC456": 1 }
+  const [groupIndices, setGroupIndices] = useState({});
+
   const [stats, setStats] = useState({
     total_rfcs: 0,
     rfcs_activos: 0,
@@ -88,6 +127,20 @@ export default function TusRfcsView({ setTab }) {
   const [search, setSearch] = useState("");
   const [filterSat, setFilterSat] = useState("Todos");
   const [filterOper, setFilterOper] = useState("Todos");
+  const [filterGrupo, setFilterGrupo] = useState("Todos");
+
+  // --- 1. SOLUCIÓN ERROR DUPLICATE KEYS ---
+  // Filtramos los grupos para asegurar que sean únicos por nombre antes de renderizar
+  const uniqueGrupos = useMemo(() => {
+    if (!Array.isArray(grupos)) return [];
+    const seen = new Set();
+    return grupos.filter(g => {
+      const name = toTitleCase(g.nombre_grupo || g.nombre || g.name || "");
+      if (!name || seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    });
+  }, [grupos]);
 
   // Cargar página actual (usa cache del contexto)
   useEffect(() => {
@@ -126,6 +179,186 @@ export default function TusRfcsView({ setTab }) {
 
   const totalPages = rfcsByPage[page]?.totalPages || 1;
   const isInitialLoading = rfcsLoading && !rfcsByPage[page];
+
+  // --- LÓGICA CARRUSEL ---
+  const handleNextGroup = (rfc, totalGroups) => {
+    setGroupIndices(prev => {
+      const current = prev[rfc] || 0;
+      const next = (current + 1) % totalGroups;
+      return { ...prev, [rfc]: next };
+    });
+  };
+
+  // --- 2. SOLUCIÓN REFERENCE ERROR: DEFINICIÓN DE OPENASSIGNMODAL ---
+  const openAssignModal = (row) => {
+    const currentGroups = getGroupsOfRow(row);
+    setTargetRfcData({ rfc: row.rfc, name: row.razon_social });
+    setAssignSelection(currentGroups); // Pre-seleccionar los existentes
+    setIsAssignModalOpen(true);
+  };
+
+  const toggleAssignSelection = (groupName) => {
+    setAssignSelection(prev => {
+      if (prev.includes(groupName)) return prev.filter(g => g !== groupName);
+      return [...prev, groupName];
+    });
+  };
+
+  // --- 3. SOLUCIÓN PUT ARRAY (CORREGIDO: endpoint termina en /grupo) ---
+  const handleSaveAssignments = async () => {
+    if (!targetRfcData) return;
+    setSavingAssignment(true);
+    try {
+      const rfc = targetRfcData.rfc;
+      
+      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
+      
+      // AQUÍ ESTÁ EL CAMBIO: La URL debe terminar en "/grupo" (singular)
+      // Basado en tu CURL: http://.../rfcs/ALV081202S79/grupo
+      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+        },
+        // El body está correcto, enviando el objeto con el array "grupos"
+        body: JSON.stringify({ grupos: assignSelection }),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      // Actualizamos UI localmente
+      setRows(prev => prev.map(row => {
+        if (row.rfc === rfc) {
+            return { ...row, grupos: assignSelection, grupo: assignSelection.join(", ") };
+        }
+        return row;
+      }));
+
+      setIsAssignModalOpen(false);
+
+    } catch (error) {
+      console.error(error);
+      alert("Error al asignar grupos.");
+    } finally {
+      setSavingAssignment(false);
+    }
+  };
+
+
+  // Manejar checkboxes del modal
+  const toggleRfcSelection = (rfc) => {
+    setSelectedRfcsForGroup(prev => 
+      prev.includes(rfc) ? prev.filter(r => r !== rfc) : [...prev, rfc]
+    );
+  };
+
+
+  const handleCreateGroupSubmit = async () => {
+    if (!newGroupName.trim()) return alert("El nombre del grupo es obligatorio.");
+    setCreatingGroup(true);
+    try {
+      const nombreFinal = toTitleCase(newGroupName);
+      const nuevoGrupo = await createGrupo(nombreFinal);
+      const realName = (nuevoGrupo && (nuevoGrupo.nombre_grupo || nuevoGrupo.nombre || nuevoGrupo.name)) || nombreFinal;
+
+      // Si seleccionaste RFCs al crear, los asignamos también
+      if (selectedRfcsForGroup.length > 0) {
+        // Nota: Si quieres usar el PUT Array aquí también, tendrías que iterar y hacer PUT
+        // Pero usaremos el context assignGrupoToRfc para mantener compatibilidad simple
+        await Promise.all(selectedRfcsForGroup.map(rfc => assignGrupoToRfc(rfc, realName)));
+        
+        setRows(prev => prev.map(row => 
+          selectedRfcsForGroup.includes(row.rfc) ? { ...row, grupo: realName } : row
+        ));
+      }
+
+      setNewGroupName("");
+      setSelectedRfcsForGroup([]);
+      setIsGroupModalOpen(false);
+      loadGrupos({ force: true });
+      
+    } catch (error) {
+      console.error(error);
+      alert("Error al crear el grupo.");
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
+
+  // --- NUEVO: Crear grupo INLINE (dentro del modal de asignación) ---
+  const handleInlineCreateGroup = async (e) => {
+    e.preventDefault(); // prevenir submit si está dentro de form
+    if (!inlineNewGroupName.trim()) return;
+
+    setInlineCreating(true);
+    try {
+      const nombreFinal = toTitleCase(inlineNewGroupName);
+      
+      // Usamos la misma función del context para mantener consistencia
+      const nuevoGrupo = await createGrupo(nombreFinal);
+      const realName = (nuevoGrupo && (nuevoGrupo.nombre_grupo || nuevoGrupo.nombre || nuevoGrupo.name)) || nombreFinal;
+
+      // 1. Recargamos grupos para que aparezca en la lista
+      await loadGrupos({ force: true });
+
+      // 2. Lo seleccionamos automáticamente en la asignación actual
+      setAssignSelection(prev => [...prev, realName]);
+
+      // 3. Limpiamos input
+      setInlineNewGroupName("");
+
+    } catch (error) {
+      console.error("Error creating inline group:", error);
+      alert("No se pudo crear el grupo.");
+    } finally {
+      setInlineCreating(false);
+    }
+  };
+
+  // --- NUEVO: Eliminar grupo (Trash icon) ---
+  const handleDeleteGroup = async (groupName) => {
+    if (!window.confirm(`¿Estás seguro de eliminar el grupo "${groupName}"? Esta acción no se puede deshacer.`)) {
+      return;
+    }
+
+    setDeletingGroup(groupName);
+    try {
+      // 1. URL Correcta
+      const url = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/grupos/eliminar");
+
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+        },
+        // 2. Body Correcto según el DTO del backend
+        body: JSON.stringify({ nombre_grupo: groupName }),
+      });
+
+      // 3. Manejo de errores ROBUSTO (Leemos el mensaje del backend)
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        // El backend devuelve el error en el campo 'detail'
+        const backendMessage = errorData.detail || `Error HTTP: ${res.status}`;
+        throw new Error(backendMessage);
+      }
+
+      // 4. Éxito: Actualizamos la UI
+      setAssignSelection(prev => prev.filter(g => g !== groupName));
+      await loadGrupos({ force: true });
+      
+    } catch (error) {
+      console.error("Error eliminando grupo:", error);
+      // Esto ahora mostrará el mensaje real del backend (ej: "Error eliminando grupo: ...")
+      alert(`No se pudo eliminar el grupo: ${error.message}`);
+    } finally {
+      setDeletingGroup(null);
+    }
+  };
 
   // ---------- helpers backend ----------
 
@@ -202,6 +435,7 @@ export default function TusRfcsView({ setTab }) {
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return rows.filter((row) => {
+      // 1. Filtro de texto (Search)
       if (
         term &&
         !(
@@ -211,15 +445,23 @@ export default function TusRfcsView({ setTab }) {
       ) {
         return false;
       }
+      // 2. Filtro SAT
       if (filterSat !== "Todos") {
         if ((row.estado_sat || "") !== filterSat) return false;
       }
+      // 3. Filtro Operativo
       if (filterOper !== "Todos") {
         if ((row.estado_operativo || "") !== filterOper) return false;
       }
+      // 4. NUEVO: Filtro por Grupo
+      if (filterGrupo !== "Todos") {
+        const rowGroups = getGroupsOfRow(row); // Usamos tu función helper existente
+        if (!rowGroups.includes(filterGrupo)) return false;
+      }
+
       return true;
     });
-  }, [rows, search, filterSat, filterOper]);
+  }, [rows, search, filterSat, filterOper, filterGrupo]); // <--- No olvides agregar filterGrupo aquí
 
   const handleRefresh = async () => {
     try {
@@ -281,6 +523,27 @@ export default function TusRfcsView({ setTab }) {
         </div>
       </div>
 
+      {/* --- NUEVA BARRA DE GRUPOS --- */}
+      {/* Esta sección muestra los grupos disponibles visualmente */}
+      <div className="rf-group-bar">
+        <button className="rf-group-add-btn" onClick={() => setIsGroupModalOpen(true)}>
+          <span>+</span> Nuevo grupo
+        </button>
+        
+        {Array.isArray(grupos) && grupos.map((g, idx) => (
+          <div key={idx} className="rf-group-chip">
+            <span className="rf-group-chip-dot"></span>
+            {toTitleCase(g.nombre_grupo || g.nombre || g.name || "Grupo")}
+          </div>
+        ))}
+        
+        {(!grupos || grupos.length === 0) && !gruposLoading && (
+          <div style={{fontSize: 12, color: '#9ca3af', fontStyle:'italic', paddingLeft: 8}}>
+            No hay grupos creados
+          </div>
+        )}
+      </div>
+
       {/* CARD: filtros + tabla */}
       <div className="ax-card rf-card">
         {/* Filtros + botón refresh */}
@@ -335,6 +598,27 @@ export default function TusRfcsView({ setTab }) {
             />
           </div>
 
+          <div className="ax-control">
+            <label className="ax-label">Grupo</label>
+            <SmartSelect
+              size="sm"
+              value={filterGrupo}
+              allowSearch={true} // Permitimos búsqueda porque pueden ser muchos grupos
+              onChange={(val) => {
+                setFilterGrupo(val);
+                setPage(1);
+              }}
+              options={[
+                { value: "Todos", label: "Todos" },
+                // Mapeamos los uniqueGrupos que ya calculaste arriba
+                ...uniqueGrupos.map((g) => {
+                  const name = toTitleCase(g.nombre_grupo || g.nombre || g.name || "");
+                  return { value: name, label: name };
+                }),
+              ]}
+            />
+          </div>
+
           <button
   className="ax-btn ax-btn--ghost rf-refresh-btn"
   type="button"
@@ -346,142 +630,239 @@ export default function TusRfcsView({ setTab }) {
 
         </div>
 
-        {/* Tabla principal */}
+       {/* TABLA PRINCIPAL */}
         <div className="ax-table-wrap">
           <table className="ax-table rf-table">
             <thead>
-              <tr>
-                <th>RFC</th>
-                <th>Razón social</th>
-                <th>Estado SAT</th>
-                <th>Estado operativo</th>
-                <th>Grupo</th>
-                <th>Última actualización</th>
-                <th>Acciones</th>
-              </tr>
+              <tr><th>RFC</th><th>Razón social</th><th>Estado SAT</th><th>Estado operativo</th><th>Grupo</th><th>Última actualización</th><th>Acciones</th></tr>
             </thead>
             <tbody>
-              {rfcsLoading && (
-                <tr>
-                  <td colSpan={7}>Cargando…</td>
-                </tr>
-              )}
+              {!rfcsLoading && filteredRows.map((row) => {
+                const badgeCls = satToBadge(row.estado_sat);
+                
+                // --- Lógica de visualización del CARRUSEL ---
+                const rowGroups = getGroupsOfRow(row); // Array de grupos
+                const currentIndex = groupIndices[row.rfc] || 0;
+                // Nos aseguramos de que el índice sea válido
+                const safeIndex = currentIndex < rowGroups.length ? currentIndex : 0;
+                const currentGroupView = rowGroups.length > 0 ? rowGroups[safeIndex] : null;
 
-              {!rfcsLoading && filteredRows.length === 0 && (
-                <tr>
-                  <td colSpan={7}>Sin RFCs que coincidan con el filtro.</td>
-                </tr>
-              )}
-
-                            {!rfcsLoading &&
-                filteredRows.map((row) => {
-                  const badgeCls = satToBadge(row.estado_sat);
-                  return (
-                    <tr
-                      key={row.rfc}
-                      className={
-                        row.rfc === removingRfc ? "rf-row-removing" : ""
-                      }
-                    >
-                      <td data-label="RFC">{row.rfc}</td>
-
-                      <td data-label="Razón social">
-                        {row.razon_social || "—"}
-                      </td>
-
-                      <td data-label="Estado SAT">
-                        <span className={badgeCls}>
-                          {row.estado_sat || "—"}
-                        </span>
-                      </td>
-
-                      {/* Estado operativo con SmartSelect */}
-                      <td data-label="Estado operativo">
-                        <SmartSelect
-                          size="sm"
-                          value={row.estado_operativo || "Activo"}
-                          allowSearch={false}
-                          forceDown
-                          onChange={(nuevoEstado) =>
-                            updateEstado(row.rfc, nuevoEstado)
-                          }
-                          options={[
-                            { value: "Activo", label: "Activo" },
-                            { value: "Inactivo", label: "Inactivo" },
-                          ]}
-                        />
-                      </td>
-
-                      {/* Grupo con SmartSelect (buscar + crear) */}
-                      <td data-label="Grupo">
-                        <SmartSelect
-                          size="sm"
-                          value={toTitleCase(row.grupo || "")}
-                          placeholder="Sin grupo"
-                          options={[
-                            { value: "", label: "Sin grupo" },
-                            ...(Array.isArray(grupos)
-                              ? grupos.map((g) => {
-                                  const name = toTitleCase(
-                                    g.nombre_grupo || g.nombre || ""
-                                  );
-                                  return {
-                                    value: name,
-                                    label: name,
-                                  };
-                                })
-                              : []),
-                          ]}
-                          allowSearch
-                          allowCreate
-                          disabled={gruposLoading || !tenant_api_key}
-                          onCreate={async (label) => {
-                            const nombre = toTitleCase(label);
-                            const nuevo = await createGrupo(nombre);
-                            const finalName = toTitleCase(
-                              (nuevo &&
-                                (nuevo.nombre_grupo ||
-                                  nuevo.nombre ||
-                                  nuevo.name)) ||
-                                nombre
-                            );
-                            await assignGrupoToRfc(row.rfc, finalName);
-                            return finalName;
-                          }}
-                          onChange={async (val) => {
-                            const nombre = toTitleCase(val || "");
-                            try {
-                              await assignGrupoToRfc(row.rfc, nombre);
-                            } catch (e) {
-                              console.error(e);
-                              alert("No se pudo actualizar el grupo.");
-                            }
-                          }}
-                        />
-                      </td>
-
-                      <td data-label="Última actualización">
-                        {row.fecha_ultima_actualizacion || "—"}
-                      </td>
-
-                      <td data-label="Acciones">
-                        <button
-                          className="ax-link rf-danger"
-                          onClick={() => deleteProveedor(row.rfc)}
-                        >
-                          Eliminar
+                return (
+                  <tr key={row.rfc}>
+                    <td data-label="RFC">{row.rfc}</td>
+                    <td data-label="Razón social">{row.razon_social || "—"}</td>
+                    <td data-label="Estado SAT"><span className={badgeCls}>{row.estado_sat || "—"}</span></td>
+                    <td data-label="Estado operativo">
+                       <SmartSelect size="sm" value={row.estado_operativo || "Activo"} allowSearch={false} forceDown onChange={(v) => updateEstado(row.rfc, v)} options={[{ value: "Activo", label: "Activo" }, { value: "Inactivo", label: "Inactivo" }]} />
+                    </td>
+                    
+                    {/* --- CELDA DE GRUPOS (CARRUSEL) --- */}
+                    <td data-label="Grupo">
+                      <div className="rf-group-cell">
+                        <div className="rf-carousel-top">
+                            {currentGroupView ? (
+                               <span className="rf-carousel-text">
+    {currentGroupView}
+</span>
+                            ) : (
+                                <span className="rf-no-group">Sin grupo</span>
+                            )}
+                            
+                            {/* Botón flecha solo si hay más de 1 grupo */}
+                            <button 
+                                className="rf-carousel-arrow" 
+                                disabled={rowGroups.length <= 1}
+                                onClick={() => handleNextGroup(row.rfc, rowGroups.length)}
+                                title="Ver siguiente grupo"
+                            >
+                                ›
+                            </button>
+                        </div>
+                        <button className="rf-assign-trigger" onClick={() => openAssignModal(row)}>
+                            Asignar grupos
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                      </div>
+                    </td>
 
+                    <td data-label="Última actualización">{row.fecha_ultima_actualizacion || "—"}</td>
+                    <td data-label="Acciones"><button className="ax-link rf-danger" onClick={() => deleteProveedor(row.rfc)}>Eliminar</button></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-
-        {/* Paginación */}
         <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+      </div>
+
+      {/* --- MODAL PARA CREAR GRUPO --- */}
+      <div className={`ax-modal ${isGroupModalOpen ? "ax-modal--open" : ""}`}>
+        <div className="ax-modal-backdrop" onClick={() => setIsGroupModalOpen(false)}></div>
+        <div className="ax-modal-dialog" style={{ maxWidth: '500px' }}>
+          <div className="ax-modal-head">
+            <div className="ax-modal-title">Nuevo Grupo</div>
+            <button className="ax-modal-close" onClick={() => setIsGroupModalOpen(false)}>×</button>
+          </div>
+          
+          <div className="rf-modal-body">
+            {/* Input del Nombre */}
+            <div className="ax-control">
+              <label className="ax-label">Nombre del grupo</label>
+              <input 
+                className="ax-input" 
+                placeholder="Ej. Arquitectura, Proveedores VIP..." 
+                autoFocus
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+              />
+            </div>
+
+            {/* Checkboxes para agregar RFCs inmediatamente */}
+            <div>
+              <label className="ax-label" style={{marginBottom: 8, display:'block'}}>
+                Agregar RFCs visibles a este grupo (Opcional):
+              </label>
+              <div className="rf-checkbox-list-container">
+                {rows.length === 0 ? (
+                  <div style={{padding: 12, color: '#9ca3af', fontSize: 13}}>No hay RFCs en esta página para seleccionar.</div>
+                ) : (
+                  rows.map(row => (
+                    <label key={row.rfc} className="rf-checkbox-item">
+                      <input 
+                        type="checkbox" 
+                        checked={selectedRfcsForGroup.includes(row.rfc)}
+                        onChange={() => toggleRfcSelection(row.rfc)}
+                      />
+                      <div className="rf-checkbox-label">
+                        <span>{row.razon_social || row.rfc}</span>
+                        <span className="rf-checkbox-sub">{row.rfc}</span>
+                      </div>
+                    </label>
+                  ))
+                )}
+              </div>
+              <div style={{fontSize: 11, color: '#6b7280', marginTop: 4}}>
+                * Mostrando solo los RFCs de la página actual.
+              </div>
+            </div>
+          </div>
+
+          <div className="ax-modal-foot">
+            <button className="ax-btn ax-btn--ghost" onClick={() => setIsGroupModalOpen(false)} style={{width:'auto'}}>
+              Cancelar
+            </button>
+            <button 
+              className="ax-btn ax-btn--primary" 
+              onClick={handleCreateGroupSubmit}
+              disabled={creatingGroup || !newGroupName.trim()}
+            >
+              {creatingGroup ? "Creando..." : "Crear Grupo"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+   {/* MODAL 2: ASIGNAR GRUPOS (CON CAMBIOS SOLICITADOS) */}
+      <div className={`ax-modal ${isAssignModalOpen ? "ax-modal--open" : ""}`}>
+        <div className="ax-modal-backdrop" onClick={() => setIsAssignModalOpen(false)}></div>
+        <div className="ax-modal-dialog" style={{ maxWidth: '500px' }}>
+          <div className="ax-modal-head">
+            <div className="ax-modal-title">Asignar Grupos</div>
+            <button className="ax-modal-close" onClick={() => setIsAssignModalOpen(false)}>×</button>
+          </div>
+          <div className="rf-modal-body">
+             {targetRfcData && (
+                 <div style={{marginBottom:12}}>
+                     <div style={{fontSize:12, color:'var(--muted)'}}>Editando grupos para:</div>
+                     <div style={{fontWeight:700}}>{targetRfcData.name}</div>
+                     <div style={{fontSize:12, color:'var(--brand)'}}>{targetRfcData.rfc}</div>
+                 </div>
+             )}
+             
+             {/* --- NUEVO: INPUT PARA CREAR GRUPO INLINE --- */}
+             <div style={{ marginBottom: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e5e7eb' }}>
+                <label className="ax-label" style={{ fontSize: '0.8rem' }}>Crear nuevo grupo aquí:</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input 
+                    className="ax-input" 
+                    placeholder="Ej. VIP" 
+                    value={inlineNewGroupName} 
+                    onChange={(e) => setInlineNewGroupName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleInlineCreateGroup(e); }}
+                    style={{ fontSize: '0.9rem', padding: '6px 10px' }}
+                  />
+                  <button 
+                    className="ax-btn ax-btn--primary" 
+                    onClick={handleInlineCreateGroup}
+                    disabled={inlineCreating || !inlineNewGroupName.trim()}
+                    style={{ padding: '0 12px', fontSize: '0.9rem' }}
+                  >
+                    {inlineCreating ? "..." : "+"}
+                  </button>
+                </div>
+             </div>
+
+             <label className="ax-label">Selecciona los grupos:</label>
+             <div className="rf-checkbox-list-container">
+                {uniqueGrupos.length === 0 && <div style={{padding:12, fontStyle:'italic'}}>No hay grupos creados.</div>}
+                {uniqueGrupos.map((g, idx) => {
+                    const gName = toTitleCase(g.nombre_grupo || g.nombre || g.name || "");
+                    const isDeleting = deletingGroup === gName;
+                    
+                    return (
+                        // Usamos un div wrapper para separar el click del label y el del botón borrar
+                        <div key={gName} className="rf-checkbox-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: '8px' }}> 
+                            <label style={{ display: 'flex', alignItems: 'center', flex: 1, cursor: 'pointer', margin: 0, padding: 0 }}>
+                                <input type="checkbox" checked={assignSelection.includes(gName)} onChange={() => toggleAssignSelection(gName)} />
+                                <div className="rf-checkbox-label"><span>{gName}</span></div>
+                            </label>
+
+                            {/* --- NUEVO: BOTÓN DE ELIMINAR --- */}
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation(); // Evitar que el click seleccione el checkbox
+                                handleDeleteGroup(gName);
+                              }}
+                              disabled={isDeleting}
+                              title="Eliminar grupo permanentemente"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: '#ef4444', // Rojo
+                                padding: '4px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                opacity: isDeleting ? 0.5 : 1
+                              }}
+                            >
+                              {isDeleting ? (
+                                <span style={{fontSize: 10}}>...</span>
+                              ) : (
+                                // Icono Trash simple (SVG)
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6"></polyline>
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                </svg>
+                              )}
+                            </button>
+                        </div>
+                    );
+                })}
+             </div>
+          </div>
+          <div className="ax-modal-foot">
+            <button 
+              className="ax-btn ax-btn--ghost" 
+              onClick={() => setIsAssignModalOpen(false)} 
+              style={{ width: 'auto' }} 
+            >
+              Cancelar
+
+            </button>
+            <button className="ax-btn ax-btn--primary" onClick={handleSaveAssignments} disabled={savingAssignment}>{savingAssignment ? "Guardando..." : "Guardar Cambios"}</button>
+          </div>
+        </div>
       </div>
 
       {rfcsError && (

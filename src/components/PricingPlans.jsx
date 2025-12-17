@@ -106,7 +106,7 @@ export default function PricingPlans() {
   };
 
   return (
-    <section className="pp-wrap">
+    <section className="pp-wrap" id="planes">
       {/* HEADER */}
       <header className="pp-header">
         <div className="pp-kicker">Precios transparentes</div>

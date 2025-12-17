@@ -39,6 +39,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           {/*<NavLink to="/reportes" className={navCls}>Reportes</NavLink>*/}
           <NavLink to="/app/mi-perfil" className={navCls}>Mi Perfil</NavLink>
           <NavLink to="/app/plan" className={navCls}>Plan</NavLink>
+          <NavLink to="/" className={navCls}>Ir a Axfiis</NavLink>
         </nav>
 
         <div className="ax-sidebar-footer">

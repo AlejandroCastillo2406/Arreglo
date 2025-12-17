@@ -68,6 +68,8 @@ function getFriendlyErrorMessage(error) {
   return msg.replace(/^Error:\s*/i, "").trim();
 }
 
+  
+
 /** ✅ Circulitos verdes premium */
 function RuleDot({ ok, label }) {
   return (
@@ -149,6 +151,23 @@ export default function Hero() {
   const [forgotMsg, setForgotMsg] = useState("");
   const [forgotErr, setForgotErr] = useState("");
 
+
+  // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
+  const handleMainAction = () => {
+    if (isAuthenticated) {
+      // Si está autenticado -> Dashboard
+      navigate("/app");
+    } else {
+      // Si NO está autenticado -> Vista del PDF
+      // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
+      navigate("/ver-demo"); 
+    }
+  };
+
+
+  //if (isAuthenticated) return <Navigate to="/app" replace />;
+
+  // ⏱️ Autocerrar errores a los 5 segundos
   // ⏱️ Autocerrar errores
   useEffect(() => {
     if (!err) return;
@@ -1022,6 +1041,14 @@ export default function Hero() {
     </form>
   );
 
+  const scrollToPlans = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("planes");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <section className="hero">
       <div className="hero-copy">
@@ -1032,16 +1059,36 @@ export default function Hero() {
           Alertas tempranas antes de que salgan las listas. Conciliación
           automática con cada versión del SAT y tokenización por tenant.
         </p>
+        
+        <div 
+          className="hero-cta"
+          // 🟢 CAMBIO CLAVE 3: Centramos los botones
+          style={isAuthenticated ? { justifyContent: 'center', margin: '2rem auto' } : {}}
+        >
+         <button
 
         <div className="hero-cta">
           <a
             className="btn demo-btn"
-            style={{ background: "#a6d37a", color: "white" }}
-            href="/planes"
+            style={{ 
+              background: "#a6d37a", 
+              color: "white", 
+              border: "none", 
+              cursor: "pointer",
+              fontSize: "1rem", // Asegura que se vea igual que el enlace
+              fontFamily: "inherit"
+            }}
+            onClick={handleMainAction}
           >
-            Ver demo del reporte
-          </a>
-          <a className="btn explor-plans" href="/planes">
+            {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
+          </button>
+
+         <a 
+            className="btn explor-plans" 
+            href="#planes" // Fallback por accesibilidad
+            onClick={scrollToPlans} // Ejecuta el scroll suave
+            style={{ cursor: 'pointer' }}
+          >
             Explorar planes
           </a>
         </div>

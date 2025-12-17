@@ -191,7 +191,7 @@ export default function FeatureGridPrivacidad({ items }) {
   };
 
   return (
-    <section className="fgp-wrap">
+    <section className="fgp-wrap" id="cumplimiento">
       <style>{`
         .fgp-wrap{
           max-width:1100px;
