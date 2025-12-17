@@ -105,6 +105,11 @@ export default function TusRfcsView({ setTab }) {
   const [assignSelection, setAssignSelection] = useState([]); // Array de strings (nombres de grupos)
   const [savingAssignment, setSavingAssignment] = useState(false);
 
+  // --- NUEVO: ESTADOS PARA GESTIÓN INLINE EN EL MODAL DE ASIGNAR ---
+  const [inlineNewGroupName, setInlineNewGroupName] = useState("");
+  const [inlineCreating, setInlineCreating] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState(null); // guarda el nombre del grupo que se está borrando
+
   // --- ESTADO PARA CARRUSEL VISUAL ---
   // Guarda el índice actual visible para cada RFC: { "RFC123": 0, "RFC456": 1 }
   const [groupIndices, setGroupIndices] = useState({});
@@ -280,6 +285,78 @@ export default function TusRfcsView({ setTab }) {
       alert("Error al crear el grupo.");
     } finally {
       setCreatingGroup(false);
+    }
+  };
+
+  // --- NUEVO: Crear grupo INLINE (dentro del modal de asignación) ---
+  const handleInlineCreateGroup = async (e) => {
+    e.preventDefault(); // prevenir submit si está dentro de form
+    if (!inlineNewGroupName.trim()) return;
+
+    setInlineCreating(true);
+    try {
+      const nombreFinal = toTitleCase(inlineNewGroupName);
+      
+      // Usamos la misma función del context para mantener consistencia
+      const nuevoGrupo = await createGrupo(nombreFinal);
+      const realName = (nuevoGrupo && (nuevoGrupo.nombre_grupo || nuevoGrupo.nombre || nuevoGrupo.name)) || nombreFinal;
+
+      // 1. Recargamos grupos para que aparezca en la lista
+      await loadGrupos({ force: true });
+
+      // 2. Lo seleccionamos automáticamente en la asignación actual
+      setAssignSelection(prev => [...prev, realName]);
+
+      // 3. Limpiamos input
+      setInlineNewGroupName("");
+
+    } catch (error) {
+      console.error("Error creating inline group:", error);
+      alert("No se pudo crear el grupo.");
+    } finally {
+      setInlineCreating(false);
+    }
+  };
+
+  // --- NUEVO: Eliminar grupo (Trash icon) ---
+  const handleDeleteGroup = async (groupName) => {
+    if (!window.confirm(`¿Estás seguro de eliminar el grupo "${groupName}"? Esta acción no se puede deshacer.`)) {
+      return;
+    }
+
+    setDeletingGroup(groupName);
+    try {
+      // 1. URL Correcta
+      const url = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/grupos/eliminar");
+
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+        },
+        // 2. Body Correcto según el DTO del backend
+        body: JSON.stringify({ nombre_grupo: groupName }),
+      });
+
+      // 3. Manejo de errores ROBUSTO (Leemos el mensaje del backend)
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        // El backend devuelve el error en el campo 'detail'
+        const backendMessage = errorData.detail || `Error HTTP: ${res.status}`;
+        throw new Error(backendMessage);
+      }
+
+      // 4. Éxito: Actualizamos la UI
+      setAssignSelection(prev => prev.filter(g => g !== groupName));
+      await loadGrupos({ force: true });
+      
+    } catch (error) {
+      console.error("Error eliminando grupo:", error);
+      // Esto ahora mostrará el mensaje real del backend (ej: "Error eliminando grupo: ...")
+      alert(`No se pudo eliminar el grupo: ${error.message}`);
+    } finally {
+      setDeletingGroup(null);
     }
   };
 
@@ -685,7 +762,7 @@ export default function TusRfcsView({ setTab }) {
         </div>
       </div>
 
-    {/* MODAL 2: ASIGNAR GRUPOS (PUT ARRAY) */}
+   {/* MODAL 2: ASIGNAR GRUPOS (CON CAMBIOS SOLICITADOS) */}
       <div className={`ax-modal ${isAssignModalOpen ? "ax-modal--open" : ""}`}>
         <div className="ax-modal-backdrop" onClick={() => setIsAssignModalOpen(false)}></div>
         <div className="ax-modal-dialog" style={{ maxWidth: '500px' }}>
@@ -701,16 +778,75 @@ export default function TusRfcsView({ setTab }) {
                      <div style={{fontSize:12, color:'var(--brand)'}}>{targetRfcData.rfc}</div>
                  </div>
              )}
+             
+             {/* --- NUEVO: INPUT PARA CREAR GRUPO INLINE --- */}
+             <div style={{ marginBottom: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e5e7eb' }}>
+                <label className="ax-label" style={{ fontSize: '0.8rem' }}>Crear nuevo grupo aquí:</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input 
+                    className="ax-input" 
+                    placeholder="Ej. VIP" 
+                    value={inlineNewGroupName} 
+                    onChange={(e) => setInlineNewGroupName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleInlineCreateGroup(e); }}
+                    style={{ fontSize: '0.9rem', padding: '6px 10px' }}
+                  />
+                  <button 
+                    className="ax-btn ax-btn--primary" 
+                    onClick={handleInlineCreateGroup}
+                    disabled={inlineCreating || !inlineNewGroupName.trim()}
+                    style={{ padding: '0 12px', fontSize: '0.9rem' }}
+                  >
+                    {inlineCreating ? "..." : "+"}
+                  </button>
+                </div>
+             </div>
+
              <label className="ax-label">Selecciona los grupos:</label>
              <div className="rf-checkbox-list-container">
                 {uniqueGrupos.length === 0 && <div style={{padding:12, fontStyle:'italic'}}>No hay grupos creados.</div>}
                 {uniqueGrupos.map((g, idx) => {
                     const gName = toTitleCase(g.nombre_grupo || g.nombre || g.name || "");
+                    const isDeleting = deletingGroup === gName;
+                    
                     return (
-                        <label key={gName} className="rf-checkbox-item"> {/* Key única */}
-                            <input type="checkbox" checked={assignSelection.includes(gName)} onChange={() => toggleAssignSelection(gName)} />
-                            <div className="rf-checkbox-label"><span>{gName}</span></div>
-                        </label>
+                        // Usamos un div wrapper para separar el click del label y el del botón borrar
+                        <div key={gName} className="rf-checkbox-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: '8px' }}> 
+                            <label style={{ display: 'flex', alignItems: 'center', flex: 1, cursor: 'pointer', margin: 0, padding: 0 }}>
+                                <input type="checkbox" checked={assignSelection.includes(gName)} onChange={() => toggleAssignSelection(gName)} />
+                                <div className="rf-checkbox-label"><span>{gName}</span></div>
+                            </label>
+
+                            {/* --- NUEVO: BOTÓN DE ELIMINAR --- */}
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation(); // Evitar que el click seleccione el checkbox
+                                handleDeleteGroup(gName);
+                              }}
+                              disabled={isDeleting}
+                              title="Eliminar grupo permanentemente"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: '#ef4444', // Rojo
+                                padding: '4px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                opacity: isDeleting ? 0.5 : 1
+                              }}
+                            >
+                              {isDeleting ? (
+                                <span style={{fontSize: 10}}>...</span>
+                              ) : (
+                                // Icono Trash simple (SVG)
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6"></polyline>
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                </svg>
+                              )}
+                            </button>
+                        </div>
                     );
                 })}
              </div>
@@ -722,7 +858,7 @@ export default function TusRfcsView({ setTab }) {
               style={{ width: 'auto' }} 
             >
               Cancelar
-              
+
             </button>
             <button className="ax-btn ax-btn--primary" onClick={handleSaveAssignments} disabled={savingAssignment}>{savingAssignment ? "Guardando..." : "Guardar Cambios"}</button>
           </div>

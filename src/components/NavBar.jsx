@@ -1,3 +1,4 @@
+// axfiis-front/src/components/NavBar.jsx
 import React, { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
@@ -33,6 +34,34 @@ export default function NavBar() {
       }
   };
 
+  const handleContactClick = () => {
+      navigate("/Contact");
+  };
+
+  const scrollToPlans = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("planes");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const scrollToReportes = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("reporte");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+   const scrollToCumplimiento = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("cumplimiento");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
   return (
     <header className="navbar sticky">
       <div className="nav-inner">
@@ -42,15 +71,42 @@ export default function NavBar() {
 
         {/* Desktop links */}
         <nav className="links">
-          <NavLink to="/caracteristicas">Características</NavLink>
-          <NavLink to="/planes">Planes</NavLink>
-          <NavLink to="/seguridad">Seguridad</NavLink>
-          <NavLink to="/recursos">Recursos</NavLink>
+           <a 
+            className="#" 
+            href="#reportes" // Fallback por accesibilidad
+            onClick={scrollToReportes} // Ejecuta el scroll suave
+            style={{ cursor: 'pointer' }}
+          >
+            Reportes
+          </a>
+
+          {/* <NavLink to="/caracteristicas">Reportes</NavLink> */}
+           <a 
+            className="#" 
+            href="#planes" // Fallback por accesibilidad
+            onClick={scrollToPlans} // Ejecuta el scroll suave
+            style={{ cursor: 'pointer' }}
+          >
+            Planes
+          </a>
+          {/* <NavLink to="/planes">Planes</NavLink> */}
+
+           <a 
+            className="#" 
+            href="#cumplimiento" // Fallback por accesibilidad
+            onClick={scrollToCumplimiento} // Ejecuta el scroll suave
+            style={{ cursor: 'pointer' }}
+          >
+            Cumplimiento
+          </a>
+          {/* <NavLink to="/seguridad">Cumplimiento</NavLink> */}
+          {/* <NavLink to="/seguridad">Seguridad</NavLink>
+          <NavLink to="/recursos">Recursos</NavLink> */}
         </nav>
 
         {/* Desktop actions */}
         <div className="actions">
-          <button className="link">Contacto</button>
+          <button className="link" onClick={handleContactClick}>Contacto</button>
           <button className="cta" onClick={handleCtaClick}>
             {isAuthenticated ? "Ir al Dashboard" : "Comenzar gratis"}
           </button>

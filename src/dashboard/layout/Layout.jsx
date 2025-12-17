@@ -46,7 +46,7 @@ export default function Layout() {
 
             {/* 🟢 AGREGAR ESTO: Botón para ir al Home a la derecha del header */}
             <div className="ax-header-right" style={{ marginLeft: 'auto' }}>
-    <button 
+    {/* <button 
         onClick={() => navigate('/')}
         style={{
             // Estilos de diseño (NUEVO)
@@ -72,7 +72,7 @@ export default function Layout() {
             alt="Inicio" 
             style={{ display: 'block' }} // Asegura que la imagen no tenga margenes extraños
         />
-    </button>
+    </button> */}
 </div>
           </header>
         )}
