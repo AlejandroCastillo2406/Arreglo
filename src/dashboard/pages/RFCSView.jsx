@@ -722,6 +722,7 @@ export default function TusRfcsView({ setTab }) {
               style={{ width: 'auto' }} 
             >
               Cancelar
+              
             </button>
             <button className="ax-btn ax-btn--primary" onClick={handleSaveAssignments} disabled={savingAssignment}>{savingAssignment ? "Guardando..." : "Guardar Cambios"}</button>
           </div>
