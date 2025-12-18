@@ -1067,31 +1067,30 @@ export default function Hero() {
         >
          <button
 
-        <div className="hero-cta">
-          <a
-            className="btn demo-btn"
-            style={{ 
-              background: "#a6d37a", 
-              color: "white", 
-              border: "none", 
-              cursor: "pointer",
-              fontSize: "1rem", // Asegura que se vea igual que el enlace
-              fontFamily: "inherit"
-            }}
-            onClick={handleMainAction}
-          >
-            {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
-          </button>
+    className="btn demo-btn"
+    style={{
+      background: "#a6d37a",
+      color: "white",
+      border: "none",
+      cursor: "pointer",
+      fontSize: "1rem",
+      fontFamily: "inherit",
+    }}
+    onClick={handleMainAction}
+  >
+    {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
+  </button>
 
-         <a 
-            className="btn explor-plans" 
-            href="#planes" // Fallback por accesibilidad
-            onClick={scrollToPlans} // Ejecuta el scroll suave
-            style={{ cursor: 'pointer' }}
-          >
-            Explorar planes
-          </a>
-        </div>
+  <a
+    className="btn explor-plans"
+    href="#planes"
+    onClick={scrollToPlans}
+    style={{ cursor: "pointer" }}
+  >
+    Explorar planes
+  </a>
+</div>
+
 
         <p className="muted small">
           Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario · Validado por expertos.
