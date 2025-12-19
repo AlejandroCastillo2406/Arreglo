@@ -10,6 +10,7 @@ import VerifyEmailPage from './pages/VerifyEmailPage.jsx'
 import ForgotPasswordPage from './pages/ForgotPassword.jsx'
 import VistaDemoPdf from './components/VistaDemoPdf.jsx'
 import Contact from './components/Contact.jsx'
+import UsuariosPage from './dashboard/pages/UsuariosPage.jsx'
 import {lazy , Suspense} from "react";
 
 const DashboardShell = lazy(() => import('./dashboard/DashboardShell.jsx'));
@@ -33,6 +34,7 @@ export default function App() {
           </Suspense>
         } />
       <Route path="/ver-demo" element={<VistaDemoPdf />} />
+      <Route path="/usuarios" element={<UsuariosPage />} />
       
     </Routes>
   )

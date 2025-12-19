@@ -793,4 +793,6 @@
   font-weight: 400;
 }
 
- 
+.ax-btn--ghost{
+  margin-top: 0;
+}
