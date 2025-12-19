@@ -1,8 +1,0 @@
-# Dependencias
-node_modules/
-
-# Archivos de compilación y entorno
-dist/
-build/
-.env
-.DS_Store
