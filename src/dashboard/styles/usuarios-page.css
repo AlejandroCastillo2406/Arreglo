@@ -1,4 +1,4 @@
-/* Usuarios y accesos */
+/* Usuarios-page */
 
 /* Grid de tiles (cards pequeñas) */
 .ax-tiles{ display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; margin-bottom:16px; }
@@ -75,4 +75,140 @@ select.ax-input.ax-input--error {
 }
 @media (max-width: 760px){
   .ax-tiles{ grid-template-columns: 1fr; }
+}
+
+
+@media (max-width: 760px) {
+  .ax-table-wrap {
+    overflow: visible; /* dejamos que se vea tipo cards */
+  }
+
+  .ax-table--users thead {
+    display: none; /* ocultamos header en móvil */
+  }
+
+  .ax-table--users,
+  .ax-table--users tbody,
+  .ax-table--users tr,
+  .ax-table--users td {
+    display: block;
+    width: 100%;
+  }
+
+  .ax-table--users tbody tr {
+    background: #fff;
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+    padding: 10px 12px;
+  }
+
+  .ax-table--users tbody td {
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
+  }
+
+  .ax-table--users tbody td:last-child {
+    border-bottom: none;
+    padding-bottom: 4px;
+  }
+
+  /* label (data-label) a la izquierda */
+  .ax-table--users tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: .02em;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  /* Subgrupos: que no se rompa feo en móvil */
+  .ax-table--users td[data-label="Subgrupos"] .rf-group-cell {
+    align-items: flex-start;
+  }
+
+  .ax-table--users td[data-label="Subgrupos"] .rf-carousel-top {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ax-table--users td[data-label="Subgrupos"] .rf-carousel-text,
+  .ax-table--users td[data-label="Subgrupos"] .rf-no-group {
+    max-width: calc(100% - 36px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Acción: que el botón se vea bien */
+  .ax-table--users td[data-label="Acción"] .ax-link {
+    padding: 8px 0;
+  }
+}
+
+/* Extra pequeño (teléfonos muy chicos) */
+@media (max-width: 420px) {
+  .ax-table--users tbody tr {
+    padding: 10px;
+  }
+
+  .ax-table--users tbody td {
+    padding: 8px 0;
+  }
+}
+
+/* =========================
+   HEADER "Usuarios y accesos" responsive
+   ========================= */
+
+.ax-card.ax-card--row.ax-card--flush{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* acciones: que no se aplasten */
+.ax-card.ax-card--row.ax-card--flush .ax-actions{
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap; /* permite que bajen si no caben */
+  justify-content: flex-end;
+}
+
+/* en móviles: apilar título + botones */
+@media (max-width: 760px){
+  .ax-card.ax-card--row.ax-card--flush{
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ax-card.ax-card--row.ax-card--flush .ax-actions{
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  /* botones full width para que se vean como en tu captura */
+  .ax-card.ax-card--row.ax-card--flush .ax-actions .ax-btn{
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* texto del lado izquierdo: que no se vea apretado */
+  .ax-card.ax-card--row.ax-card--flush .ax-page-title{
+    margin-bottom: 4px;
+  }
+}
+
+/* extra pequeño: reduce padding si se ve muy grande */
+@media (max-width: 420px){
+  .ax-card.ax-card--row.ax-card--flush{
+    gap: 10px;
+  }
 }

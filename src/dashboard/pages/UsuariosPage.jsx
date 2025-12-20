@@ -610,9 +610,9 @@ const handleUpdateUser = async (ev) => {
             >
               {loadingUsers ? "Actualizando..." : "↻"}
             </button>
-            <button className="ax-link" type="button">
+            {/* <button className="ax-link" type="button">
               Ver todo
-            </button>
+            </button> */}
           </div>
         </div>
 
@@ -678,76 +678,67 @@ const handleUpdateUser = async (ev) => {
 
                   return (
                     <tr key={u.id || u.email}>
-                      <td>{nombre}</td>
-                      <td>{apellidos}</td>
-                      <td>{email}</td>
-                      <td>{telefono}</td>
-                      <td>{rol}</td>
-                      <td data-label="Subgrupos">
-                        <div className="rf-group-cell">
-                          <div className="rf-carousel-top">
-                            {(() => {
-                              const userGroups = getGroupsOfUser(u);
-                              const key = u.id || u.email;
-                              const currentIndex = groupIndices[key] || 0;
-                              const safeIndex =
-                                currentIndex < userGroups.length
-                                  ? currentIndex
-                                  : 0;
-                              const currentGroupView =
-                                userGroups.length > 0
-                                  ? userGroups[safeIndex]
-                                  : null;
+  <td data-label="Nombre">{nombre}</td>
+  <td data-label="Apellidos">{apellidos}</td>
+  <td data-label="Correo">{email}</td>
+  <td data-label="Teléfono">{telefono}</td>
+  <td data-label="Rol">{rol}</td>
 
-                              return (
-                                <>
-                                  {currentGroupView ? (
-                                    <span className="rf-carousel-text">
-                                      {currentGroupView}
-                                    </span>
-                                  ) : (
-                                    <span className="rf-no-group">
-                                      Sin grupos
-                                    </span>
-                                  )}
+  <td data-label="Subgrupos">
+    <div className="rf-group-cell">
+      <div className="rf-carousel-top">
+        {(() => {
+          const userGroups = getGroupsOfUser(u);
+          const key = u.id || u.email;
+          const currentIndex = groupIndices[key] || 0;
+          const safeIndex = currentIndex < userGroups.length ? currentIndex : 0;
+          const currentGroupView = userGroups.length > 0 ? userGroups[safeIndex] : null;
 
-                                  <button
-                                    className="rf-carousel-arrow"
-                                    disabled={userGroups.length <= 1}
-                                    onClick={() =>
-                                      handleNextGroup(key, userGroups.length)
-                                    }
-                                    title="Ver siguiente grupo"
-                                    type="button"
-                                  >
-                                    ›
-                                  </button>
-                                </>
-                              );
-                            })()}
-                          </div>
+          return (
+            <>
+              {currentGroupView ? (
+                <span className="rf-carousel-text">{currentGroupView}</span>
+              ) : (
+                <span className="rf-no-group">Sin grupos</span>
+              )}
 
-                          <button
-                            className="rf-assign-trigger"
-                            onClick={() => openAssignModal(u)}
-                            type="button"
-                          >
-                            Asignar grupos
-                          </button>
-                        </div>
-                      </td>
+              <button
+                className="rf-carousel-arrow"
+                disabled={userGroups.length <= 1}
+                onClick={() => handleNextGroup(key, userGroups.length)}
+                title="Ver siguiente grupo"
+                type="button"
+              >
+                ›
+              </button>
+            </>
+          );
+        })()}
+      </div>
 
-                      <td>
-                        <span className={badgeCls}>{estadoText}</span>
-                      </td>
-                      <td>{formatDate(u?.ultimo_acceso)}</td>
-                      <td>
-                       <button className="ax-link" type="button" onClick={() => openEditModal(u)}>
+      <button
+        className="rf-assign-trigger"
+        onClick={() => openAssignModal(u)}
+        type="button"
+      >
+        Asignar grupos
+      </button>
+    </div>
+  </td>
+
+  <td data-label="Estado">
+    <span className={badgeCls}>{estadoText}</span>
+  </td>
+
+  <td data-label="Último acceso">{formatDate(u?.ultimo_acceso)}</td>
+
+  <td data-label="Acción">
+    <button className="ax-link" type="button" onClick={() => openEditModal(u)}>
   Editar
 </button>
+  </td>
+</tr>
 
-                      </td>
-                    </tr>
                   );
                 })}
             </tbody>

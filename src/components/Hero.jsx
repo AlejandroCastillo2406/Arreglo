@@ -1,6 +1,6 @@
 // src/components/Hero.jsx
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -24,7 +24,15 @@ function joinUrl(base, path) {
 
 const MIN_PASSWORD_LENGTH = 10;
 // ✅ si tu backend usa UUID, reemplaza con uno real
-const DEFAULT_PLAN_ID = 1;
+// 🔁 Mapea slug -> id real para el backend
+const PLAN_ID_MAP = {
+  starter: 2,
+  pro: 3,
+  enterprise: 4,
+  basic: 1,
+};
+
+const DEFAULT_PLAN_ID = 5;
 
 function isStrongPassword(password = "") {
   if (!password || password.length < MIN_PASSWORD_LENGTH) return false;
@@ -116,11 +124,19 @@ function rfcRules(tipoPersona, rfcRaw) {
 }
 
 export default function Hero() {
-  const { login, isAuthenticated, loading: loginLoading } = useAuth();
+  const {
+    login,
+    isAuthenticated,
+    loading: loginLoading,
+    accessToken,
+  } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
+  const [selectedPlan, setSelectedPlan] = useState(null); // "starter" | "pro" | "enterprise" | null
+  const [selectedPlanId, setSelectedPlanId] = useState(null); // number | null
 
   // --- Login state ---
   const [email, setEmail] = useState("");
@@ -153,6 +169,31 @@ export default function Hero() {
   const [forgotMsg, setForgotMsg] = useState("");
   const [forgotErr, setForgotErr] = useState("");
 
+  const goToStripeCheckout = async (planId, tokenOverride) => {
+    const tokenToUse = tokenOverride || accessToken;
+    const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${tokenToUse}`,
+      },
+      body: JSON.stringify({}),
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
+    }
+
+    const data = await res.json().catch(() => ({}));
+    const checkoutUrl = data?.checkout_url;
+    if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
+
+    window.location.href = checkoutUrl;
+  };
+
   // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
   const handleMainAction = () => {
     if (isAuthenticated) {
@@ -175,6 +216,33 @@ export default function Hero() {
     return () => clearTimeout(t);
   }, [err]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+
+    const planIdParam = params.get("planId"); // ✅ numérico
+    const m = params.get("mode"); // login/register
+
+    if (planIdParam) {
+      const n = Number(planIdParam);
+      if (!Number.isNaN(n)) {
+        setSelectedPlanId(n);
+        setMode("register");
+        setRegisterStep(1);
+        setErr("");
+        setSuccessMsg("");
+        return;
+      }
+    }
+
+    if (m === "register") {
+      setMode("register");
+      setRegisterStep(1);
+    } else if (m === "login") {
+      setMode("login");
+      setRegisterStep(1);
+    }
+  }, [location.search]);
+
   /* ========= Step 1: reglas password con dots ========= */
   const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
   const pwMatch =
@@ -190,6 +258,12 @@ export default function Hero() {
 
     try {
       await login({ email, password });
+
+      if (selectedPlanId) {
+        await goToStripeCheckout(selectedPlanId);
+        return;
+      }
+
       navigate("/app", { replace: true });
     } catch (error) {
       setErr(getFriendlyErrorMessage(error));
@@ -292,6 +366,11 @@ export default function Hero() {
       const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
       const fullName = `${regNombre} ${regApellidos}`.trim();
 
+      const planIdToSend =
+        selectedPlan && PLAN_ID_MAP[selectedPlan]
+          ? PLAN_ID_MAP[selectedPlan]
+          : DEFAULT_PLAN_ID;
+
       const registerBody = {
         nombre: regNombre,
         apellidos: regApellidos,
@@ -307,7 +386,7 @@ export default function Hero() {
             ? tenantNombreComercial || tenantRazonSocial
             : tenantNombreComercial || fullName,
 
-        plan_id: DEFAULT_PLAN_ID,
+        plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
       };
 
       const regRes = await fetch(registerUrl, {
@@ -321,9 +400,18 @@ export default function Hero() {
         throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
       }
 
-      await login({ email: regEmail, password: regPassword });
+      // ✅ 1) login y guardamos response (trae access_token)
+      const loginRes = await login({ email: regEmail, password: regPassword });
 
-      setSuccessMsg("Cuenta creada. Configurando tu espacio…");
+      setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
+
+      // ✅ 2) si venías desde Pricing con planId -> checkout Stripe
+      if (selectedPlanId) {
+        await goToStripeCheckout(selectedPlanId, loginRes?.access_token);
+        return; // 👈 importantísimo para que NO haga navigate("/app")
+      }
+
+      // ✅ 3) si no hay plan, entra normal al dashboard
       navigate("/app", { replace: true });
 
       setRegPassword("");
@@ -485,6 +573,23 @@ export default function Hero() {
           : onRegisterSubmit
       }
     >
+      {selectedPlan && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: "8px 10px",
+            borderRadius: 12,
+            background: "rgba(34,197,94,.12)",
+            border: "1px solid rgba(34,197,94,.25)",
+            fontSize: 12,
+            fontWeight: 800,
+            color: "#14532d",
+          }}
+        >
+          Plan seleccionado:{" "}
+          <span style={{ textTransform: "capitalize" }}>{selectedPlan}</span>
+        </div>
+      )}
       <p className="login-subtitle">
         {registerStep === 1
           ? "Crea tu cuenta"
@@ -1086,33 +1191,41 @@ export default function Hero() {
   };
 
   return (
-     <section 
+    <section
       className="hero"
       // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
-      style={isAuthenticated ? { 
-        display: 'flex', 
-        flexDirection: 'column', 
-        justifyContent: 'center',
-        marginTop: '0', 
-        marginBottom: '0', 
-        alignItems: 'center', 
-        textAlign: 'center',
-        minHeight: '60vh' // Asegura que tenga buena altura vertical
-      } : {}}
+      style={
+        isAuthenticated
+          ? {
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              marginTop: "0",
+              marginBottom: "0",
+              alignItems: "center",
+              textAlign: "center",
+              minHeight: "60vh", // Asegura que tenga buena altura vertical
+            }
+          : {}
+      }
     >
-      <div 
+      <div
         className="hero-copy"
         // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
-        style={isAuthenticated ? { 
-            width: '100%',          // Rompe la restricción de ancho del CSS
-            maxWidth: '900px',      // Un ancho máximo cómodo para leer
-            margin: '0 auto',
-            marginTop: '0',
-            marginBottom: '0',
-            textAlign: 'center', 
-            padding: '0 20px',      // Un poco de aire a los lados
-            flex: 'none'            // Evita que flexbox lo encoja
-        } : {}}
+        style={
+          isAuthenticated
+            ? {
+                width: "100%", // Rompe la restricción de ancho del CSS
+                maxWidth: "900px", // Un ancho máximo cómodo para leer
+                margin: "0 auto",
+                marginTop: "0",
+                marginBottom: "0",
+                textAlign: "center",
+                padding: "0 20px", // Un poco de aire a los lados
+                flex: "none", // Evita que flexbox lo encoja
+              }
+            : {}
+        }
       >
         <h1>
           Cumple con el SAT <span className="highlight">sin exponer</span> tus
