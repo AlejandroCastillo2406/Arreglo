@@ -1,6 +1,6 @@
 // src/components/Hero.jsx
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -12,11 +12,8 @@ import {
 import { useAuth } from "../dashboard/context/AuthContext";
 import config from "../dashboard/utils/config";
 
-const {
-  VITE_APP_BACKEND,
-  VITE_REGISTRAR_USUARIO,
-  VITE_SEND_FORGOT_PASSWORD,
-} = config;
+const { VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO, VITE_SEND_FORGOT_PASSWORD } =
+  config;
 
 function joinUrl(base, path) {
   if (!base) return path;
@@ -27,7 +24,15 @@ function joinUrl(base, path) {
 
 const MIN_PASSWORD_LENGTH = 10;
 // ✅ si tu backend usa UUID, reemplaza con uno real
-const DEFAULT_PLAN_ID = 1;
+// 🔁 Mapea slug -> id real para el backend
+const PLAN_ID_MAP = {
+  starter: 2,
+  pro: 3,
+  enterprise: 4,
+  basic: 1,
+};
+
+const DEFAULT_PLAN_ID = 5;
 
 function isStrongPassword(password = "") {
   if (!password || password.length < MIN_PASSWORD_LENGTH) return false;
@@ -68,8 +73,6 @@ function getFriendlyErrorMessage(error) {
   return msg.replace(/^Error:\s*/i, "").trim();
 }
 
-  
-
 /** ✅ Circulitos verdes premium */
 function RuleDot({ ok, label }) {
   return (
@@ -90,13 +93,20 @@ function rfcRules(tipoPersona, rfcRaw) {
   const isMoral = tipoPersona === "moral";
   const isFisica = tipoPersona === "fisica";
 
-  const lenOk = isMoral ? rfc.length === 12 : isFisica ? rfc.length === 13 : false;
+  const lenOk = isMoral
+    ? rfc.length === 12
+    : isFisica
+    ? rfc.length === 13
+    : false;
 
   const moralPattern = /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/;
   const fisicaPattern = /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/;
 
-  const patternOk =
-    isMoral ? moralPattern.test(rfc) : isFisica ? fisicaPattern.test(rfc) : false;
+  const patternOk = isMoral
+    ? moralPattern.test(rfc)
+    : isFisica
+    ? fisicaPattern.test(rfc)
+    : false;
 
   const datePartOk = (() => {
     if (!lenOk) return false;
@@ -114,11 +124,19 @@ function rfcRules(tipoPersona, rfcRaw) {
 }
 
 export default function Hero() {
-  const { login, isAuthenticated, loading: loginLoading } = useAuth();
+  const {
+    login,
+    isAuthenticated,
+    loading: loginLoading,
+    accessToken,
+  } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
+  const [selectedPlan, setSelectedPlan] = useState(null); // "starter" | "pro" | "enterprise" | null
+  const [selectedPlanId, setSelectedPlanId] = useState(null); // number | null
 
   // --- Login state ---
   const [email, setEmail] = useState("");
@@ -151,6 +169,30 @@ export default function Hero() {
   const [forgotMsg, setForgotMsg] = useState("");
   const [forgotErr, setForgotErr] = useState("");
 
+  const goToStripeCheckout = async (planId, tokenOverride) => {
+    const tokenToUse = tokenOverride || accessToken;
+    const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${tokenToUse}`,
+      },
+      body: JSON.stringify({}),
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
+    }
+
+    const data = await res.json().catch(() => ({}));
+    const checkoutUrl = data?.checkout_url;
+    if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
+
+    window.location.href = checkoutUrl;
+  };
 
   // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
   const handleMainAction = () => {
@@ -160,10 +202,9 @@ export default function Hero() {
     } else {
       // Si NO está autenticado -> Vista del PDF
       // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
-      navigate("/ver-demo"); 
+      navigate("/ver-demo");
     }
   };
-
 
   //if (isAuthenticated) return <Navigate to="/app" replace />;
 
@@ -174,6 +215,33 @@ export default function Hero() {
     const t = setTimeout(() => setErr(""), 4000);
     return () => clearTimeout(t);
   }, [err]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+
+    const planIdParam = params.get("planId"); // ✅ numérico
+    const m = params.get("mode"); // login/register
+
+    if (planIdParam) {
+      const n = Number(planIdParam);
+      if (!Number.isNaN(n)) {
+        setSelectedPlanId(n);
+        setMode("register");
+        setRegisterStep(1);
+        setErr("");
+        setSuccessMsg("");
+        return;
+      }
+    }
+
+    if (m === "register") {
+      setMode("register");
+      setRegisterStep(1);
+    } else if (m === "login") {
+      setMode("login");
+      setRegisterStep(1);
+    }
+  }, [location.search]);
 
   /* ========= Step 1: reglas password con dots ========= */
   const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
@@ -190,6 +258,12 @@ export default function Hero() {
 
     try {
       await login({ email, password });
+
+      if (selectedPlanId) {
+        await goToStripeCheckout(selectedPlanId);
+        return;
+      }
+
       navigate("/app", { replace: true });
     } catch (error) {
       setErr(getFriendlyErrorMessage(error));
@@ -240,7 +314,9 @@ export default function Hero() {
     if (tipoPersona === "fisica") {
       setTenantRazonSocial("");
     }
-    const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test((regEmail || "").trim());
+    const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+      (regEmail || "").trim()
+    );
     if (!emailOk) {
       setErr("Ingresa un correo válido (ej: usuario@dominio.com).");
       return;
@@ -290,6 +366,11 @@ export default function Hero() {
       const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
       const fullName = `${regNombre} ${regApellidos}`.trim();
 
+      const planIdToSend =
+        selectedPlan && PLAN_ID_MAP[selectedPlan]
+          ? PLAN_ID_MAP[selectedPlan]
+          : DEFAULT_PLAN_ID;
+
       const registerBody = {
         nombre: regNombre,
         apellidos: regApellidos,
@@ -305,7 +386,7 @@ export default function Hero() {
             ? tenantNombreComercial || tenantRazonSocial
             : tenantNombreComercial || fullName,
 
-        plan_id: DEFAULT_PLAN_ID,
+        plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
       };
 
       const regRes = await fetch(registerUrl, {
@@ -319,9 +400,18 @@ export default function Hero() {
         throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
       }
 
-      await login({ email: regEmail, password: regPassword });
+      // ✅ 1) login y guardamos response (trae access_token)
+      const loginRes = await login({ email: regEmail, password: regPassword });
 
-      setSuccessMsg("Cuenta creada. Configurando tu espacio…");
+      setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
+
+      // ✅ 2) si venías desde Pricing con planId -> checkout Stripe
+      if (selectedPlanId) {
+        await goToStripeCheckout(selectedPlanId, loginRes?.access_token);
+        return; // 👈 importantísimo para que NO haga navigate("/app")
+      }
+
+      // ✅ 3) si no hay plan, entra normal al dashboard
       navigate("/app", { replace: true });
 
       setRegPassword("");
@@ -373,7 +463,9 @@ export default function Hero() {
   const passwordsDontMatch =
     regPassword && regPassword2 && regPassword !== regPassword2;
   const hasUserData = regNombre && regApellidos && regEmail && regTelefono;
-  const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test((regEmail || "").trim());
+  const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+    (regEmail || "").trim()
+  );
 
   const canGoNext =
     hasUserData &&
@@ -481,6 +573,23 @@ export default function Hero() {
           : onRegisterSubmit
       }
     >
+      {selectedPlan && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: "8px 10px",
+            borderRadius: 12,
+            background: "rgba(34,197,94,.12)",
+            border: "1px solid rgba(34,197,94,.25)",
+            fontSize: 12,
+            fontWeight: 800,
+            color: "#14532d",
+          }}
+        >
+          Plan seleccionado:{" "}
+          <span style={{ textTransform: "capitalize" }}>{selectedPlan}</span>
+        </div>
+      )}
       <p className="login-subtitle">
         {registerStep === 1
           ? "Crea tu cuenta"
@@ -658,9 +767,18 @@ export default function Hero() {
               <div className="ax-persona-name ax-persona-name--dark">Moral</div>
 
               <div className="ax-persona-rules">
-                <RuleDot ok={tipoPersona === "moral"} label="Empresa / organización" />
-                <RuleDot ok={tipoPersona === "moral"} label="RFC 12 caracteres" />
-                <RuleDot ok={tipoPersona === "moral"} label="Razón social obligatoria" />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Empresa / organización"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="RFC 12 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Razón social obligatoria"
+                />
               </div>
             </button>
 
@@ -684,12 +802,23 @@ export default function Hero() {
               <div className="ax-persona-kicker ax-persona-kicker--dark">
                 Persona
               </div>
-              <div className="ax-persona-name ax-persona-name--dark">Física</div>
+              <div className="ax-persona-name ax-persona-name--dark">
+                Física
+              </div>
 
               <div className="ax-persona-rules">
-                <RuleDot ok={tipoPersona === "fisica"} label="Cuenta personal" />
-                <RuleDot ok={tipoPersona === "fisica"} label="RFC 13 caracteres" />
-                <RuleDot ok={tipoPersona === "fisica"} label="Nombre fiscal automático" />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Cuenta personal"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="RFC 13 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Nombre fiscal automático"
+                />
               </div>
             </button>
           </div>
@@ -723,7 +852,11 @@ export default function Hero() {
           {/* ✅ Arriba: tipo de persona elegido */}
           <div className="ax-step3-pill">
             <span className="ax-step3-pill-ic">
-              {tipoPersona === "moral" ? <Building2 size={16} /> : <UserRound size={16} />}
+              {tipoPersona === "moral" ? (
+                <Building2 size={16} />
+              ) : (
+                <UserRound size={16} />
+              )}
             </span>
             {tipoPersona === "moral" ? "Persona Moral" : "Persona Física"}
           </div>
@@ -731,7 +864,9 @@ export default function Hero() {
           <label>RFC</label>
           <input
             type="text"
-            placeholder={tipoPersona === "moral" ? "EMP800101XXX" : "GARC900101ABC"}
+            placeholder={
+              tipoPersona === "moral" ? "EMP800101XXX" : "GARC900101ABC"
+            }
             required
             value={tenantRfc}
             onChange={(e) => setTenantRfc(normalizeRfc(e.target.value))}
@@ -752,7 +887,11 @@ export default function Hero() {
             <div className="ax-pw-rules">
               <RuleDot
                 ok={rfcCheck.lenOk}
-                label={tipoPersona === "moral" ? "12 caracteres (Moral)" : "13 caracteres (Física)"}
+                label={
+                  tipoPersona === "moral"
+                    ? "12 caracteres (Moral)"
+                    : "13 caracteres (Física)"
+                }
               />
               <RuleDot ok={rfcCheck.patternOk} label="Formato correcto" />
               <RuleDot ok={rfcCheck.datePartOk} label="Fecha válida (YYMMDD)" />
@@ -786,7 +925,9 @@ export default function Hero() {
                 <span>(Se toma automáticamente de tu cuenta)</span>
               </div>
 
-              <label style={{ marginTop: 12 }}>Nombre comercial (opcional)</label>
+              <label style={{ marginTop: 12 }}>
+                Nombre comercial (opcional)
+              </label>
               <input
                 type="text"
                 placeholder="Tu marca / alias (opcional)"
@@ -1050,50 +1191,88 @@ export default function Hero() {
   };
 
   return (
-    <section className="hero">
-      <div className="hero-copy">
+    <section
+      className="hero"
+      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
+      style={
+        isAuthenticated
+          ? {
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              marginTop: "0",
+              marginBottom: "0",
+              alignItems: "center",
+              textAlign: "center",
+              minHeight: "60vh", // Asegura que tenga buena altura vertical
+            }
+          : {}
+      }
+    >
+      <div
+        className="hero-copy"
+        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
+        style={
+          isAuthenticated
+            ? {
+                width: "100%", // Rompe la restricción de ancho del CSS
+                maxWidth: "900px", // Un ancho máximo cómodo para leer
+                margin: "0 auto",
+                marginTop: "0",
+                marginBottom: "0",
+                textAlign: "center",
+                padding: "0 20px", // Un poco de aire a los lados
+                flex: "none", // Evita que flexbox lo encoja
+              }
+            : {}
+        }
+      >
         <h1>
-          Cumple con el SAT <span className="highlight">sin exponer</span> tus datos
+          Cumple con el SAT <span className="highlight">sin exponer</span> tus
+          datos
         </h1>
         <p>
           Alertas tempranas antes de que salgan las listas. Conciliación
           automática con cada versión del SAT y tokenización por tenant.
         </p>
-        
-        <div 
+
+        <div
           className="hero-cta"
           // 🟢 CAMBIO CLAVE 3: Centramos los botones
-          style={isAuthenticated ? { justifyContent: 'center', margin: '2rem auto' } : {}}
+          style={
+            isAuthenticated
+              ? { justifyContent: "center", margin: "2rem auto" }
+              : {}
+          }
         >
-         <button
+          <button
+            className="btn demo-btn"
+            style={{
+              background: "#a6d37a",
+              color: "white",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontFamily: "inherit",
+            }}
+            onClick={handleMainAction}
+          >
+            {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
+          </button>
 
-    className="btn demo-btn"
-    style={{
-      background: "#a6d37a",
-      color: "white",
-      border: "none",
-      cursor: "pointer",
-      fontSize: "1rem",
-      fontFamily: "inherit",
-    }}
-    onClick={handleMainAction}
-  >
-    {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
-  </button>
-
-  <a
-    className="btn explor-plans"
-    href="#planes"
-    onClick={scrollToPlans}
-    style={{ cursor: "pointer" }}
-  >
-    Explorar planes
-  </a>
-</div>
-
+          <a
+            className="btn explor-plans"
+            href="#planes"
+            onClick={scrollToPlans}
+            style={{ cursor: "pointer" }}
+          >
+            Explorar planes
+          </a>
+        </div>
 
         <p className="muted small">
-          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario · Validado por expertos.
+          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario ·
+          Validado por expertos.
         </p>
       </div>
 
@@ -1248,11 +1427,15 @@ export default function Hero() {
                 className="fpd-btn"
                 disabled={!forgotEmail || forgotSending}
               >
-                {forgotSending ? "Enviando enlace…" : "Enviar enlace de recuperación"}
+                {forgotSending
+                  ? "Enviando enlace…"
+                  : "Enviar enlace de recuperación"}
               </button>
 
               {forgotMsg && <div className="fpd-msg">{forgotMsg}</div>}
-              {forgotErr && <div className="fpd-msg fpd-msg--err">{forgotErr}</div>}
+              {forgotErr && (
+                <div className="fpd-msg fpd-msg--err">{forgotErr}</div>
+              )}
             </form>
           </div>
         </div>
