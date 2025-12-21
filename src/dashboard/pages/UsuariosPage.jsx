@@ -4,7 +4,7 @@ import "../styles/rfcgestion.css";
 import React, { useEffect, useMemo, useState } from "react";
 import config from "../utils/config";
 import { useAppData } from "../context/AppDataContext";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 
 // helpers
 function joinUrl(base, path) {
@@ -95,10 +95,38 @@ const ROLE_IDS = {
   VIEWER: "5113b807-e6ff-4c09-806a-e24c5df418a5",
 };
 
+
+
 const { VITE_APP_BACKEND } = config;
 const USERS_PATH = "/api/v1/auth/users";
 const CREATE_USER_PATH = "/api/v1/auth/create-user";
 const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
+
+const MIN_USER_PASSWORD_LENGTH = 10;
+
+function userPasswordRules(pw = "") {
+  return {
+    len: pw.length >= MIN_USER_PASSWORD_LENGTH,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    number: /\d/.test(pw),
+    special: /[!@#$%^&*(),.?":{}|<>]/.test(pw),
+  };
+}
+
+
+
+
+
+function RuleDot({ ok, label }) {
+  return (
+    <div className="ax-pw-rule">
+      <span className={"ax-pw-dot " + (ok ? "is-ok" : "")} />
+      <span className={"ax-pw-text " + (ok ? "is-ok" : "")}>{label}</span>
+    </div>
+  );
+}
+
 
 
 export default function UsuariosPage() {
@@ -142,6 +170,7 @@ const [createGroupError, setCreateGroupError] = useState("");
     email: "",
     telefono: "",
     password: "",
+    password2: "",
     roleKey: "VIEWER", // default
   });
 
@@ -165,11 +194,14 @@ const [createGroupError, setCreateGroupError] = useState("");
     email: "",      // no se usa en edición
     telefono: (u?.telefono || "").trim(),
     password: "",   // no se usa en edición
+    password2: "",  // no se usa en edición
     roleKey,
   });
 
   setIsCreateOpen(true);
 };
+
+
 
 
   const [formErrors, setFormErrors] = useState({});
@@ -327,6 +359,7 @@ setCreateGroupError("");
     email: "",
     telefono: "",
     password: "",
+    password2: "",
     roleKey: "VIEWER",
   });
   setIsCreateOpen(true);
@@ -456,6 +489,7 @@ const handleUpdateUser = async (ev) => {
     const email = (form.email || "").trim();
     const telefono = (form.telefono || "").trim();
     const password = form.password || "";
+    const password2 = form.password2 || "";
     const roleKey = form.roleKey;
 
     if (!nombre) e.nombre = "El nombre es obligatorio.";
@@ -469,11 +503,20 @@ const handleUpdateUser = async (ev) => {
     else if (!/^[+0-9()\-\s]{7,20}$/.test(telefono))
       e.telefono = "Teléfono inválido (usa números, espacios y +).";
 
-    if (!password) e.password = "La contraseña es obligatoria.";
-    else if (password.length < 8) e.password = "Mínimo 8 caracteres.";
-    // (opcional) fuerza un poco de seguridad
-    else if (!/[A-Z]/.test(password) || !/[0-9]/.test(password))
-      e.password = "Incluye al menos 1 mayúscula y 1 número.";
+   const rules = userPasswordRules(password);
+
+if (!password) e.password = "La contraseña es obligatoria.";
+else if (!rules.len) e.password = `Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres.`;
+else if (!rules.upper) e.password = "Incluye al menos 1 mayúscula.";
+else if (!rules.lower) e.password = "Incluye al menos 1 minúscula.";
+else if (!rules.number) e.password = "Incluye al menos 1 número.";
+else if (!rules.special) e.password = "Incluye al menos 1 carácter especial.";
+
+if (!password2) e.password2 = "Confirma tu contraseña.";
+else if (password !== password2) e.password2 = "Las contraseñas no coinciden.";
+
+
+
 
     if (!roleKey || !ROLE_IDS[roleKey]) e.roleKey = "Selecciona un rol válido.";
 
@@ -857,32 +900,87 @@ const handleUpdateUser = async (ev) => {
           ) : null}
         </div>
 
-        {modalMode === "create" ? (
-          <div className="ax-control">
-            <label className="ax-label">Contraseña</label>
-            <div className="ax-input-wrap">
-              <input
-                className={`ax-input ${formErrors.password ? "ax-input--error" : ""}`}
-                type={showPassword ? "text" : "password"}
-                placeholder="Mín. 8 caracteres"
-                value={form.password}
-                onChange={(e) => setField("password", e.target.value)}
-              />
-              <button
-                type="button"
-                className="ax-pass-toggle"
-                onClick={() => setShowPassword((p) => !p)}
-                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                title={showPassword ? "Ocultar" : "Mostrar"}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-            {formErrors.password ? (
-              <div className="ax-help ax-help--error">{formErrors.password}</div>
-            ) : null}
+       {modalMode === "create" ? (
+  <>
+    {/* Contraseña */}
+    <div className="ax-control">
+      <label className="ax-label">Contraseña</label>
+      <div className="ax-input-wrap">
+        <input
+          className={`ax-input ${formErrors.password ? "ax-input--error" : ""}`}
+          type={showPassword ? "text" : "password"}
+          placeholder={`Mín. ${MIN_USER_PASSWORD_LENGTH} caracteres`}
+          value={form.password}
+          onChange={(e) => setField("password", e.target.value)}
+        />
+        <button
+          type="button"
+          className="ax-pass-toggle"
+          onClick={() => setShowPassword((p) => !p)}
+          aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+          title={showPassword ? "Ocultar" : "Mostrar"}
+        >
+          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+      {formErrors.password ? (
+        <div className="ax-help ax-help--error">{formErrors.password}</div>
+      ) : null}
+    </div>
+
+    {/* Confirmar contraseña */}
+    <div className="ax-control">
+      <label className="ax-label">Confirmar contraseña</label>
+      <div className="ax-input-wrap">
+        <input
+          className={`ax-input ${formErrors.password2 ? "ax-input--error" : ""}`}
+          type={showPassword ? "text" : "password"}
+          placeholder="Repite la contraseña"
+          value={form.password2}
+          onChange={(e) => setField("password2", e.target.value)}
+        />
+      </div>
+      {formErrors.password2 ? (
+        <div className="ax-help ax-help--error">{formErrors.password2}</div>
+      ) : null}
+    </div>
+
+    {/* ✅ Caja premium con dots (como Hero) */}
+    {(() => {
+      const rules = userPasswordRules(form.password || "");
+      const pwMatch =
+        (form.password || "").trim().length > 0 &&
+        (form.password2 || "").trim().length > 0 &&
+        form.password === form.password2;
+
+      return (
+        <div className="ax-pw-box" style={{ marginTop: 10 }}>
+          <div className="ax-pw-title">
+            <span className="ax-pw-title-ic">
+              <ShieldCheck size={16} />
+            </span>
+            Requisitos de contraseña
           </div>
-        ) : null}
+
+         <div className="ax-pw-rules">
+  <RuleDot ok={rules.len} label={`Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres`} />
+  <RuleDot ok={rules.upper} label="Una mayúscula" />
+  <RuleDot ok={rules.lower} label="Una minúscula" />
+  <RuleDot ok={rules.number} label="Un número" />
+  <RuleDot ok={rules.special} label="Un carácter especial" />
+  <RuleDot ok={pwMatch} label="Coinciden" />
+</div>
+
+        </div>
+      );
+    })()}
+  </>
+) : null}
+
+
+
+  
+
 
         <div className="ax-control">
           <label className="ax-label">Rol</label>

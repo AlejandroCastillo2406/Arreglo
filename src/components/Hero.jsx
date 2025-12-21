@@ -23,8 +23,7 @@ function joinUrl(base, path) {
 }
 
 const MIN_PASSWORD_LENGTH = 10;
-// ✅ si tu backend usa UUID, reemplaza con uno real
-// 🔁 Mapea slug -> id real para el backend
+
 const PLAN_ID_MAP = {
   starter: 2,
   pro: 3,
@@ -123,6 +122,15 @@ function rfcRules(tipoPersona, rfcRaw) {
   return { normalized: rfc, lenOk, patternOk, datePartOk, ok };
 }
 
+const PLAN_LABEL_BY_ID = {
+  1: "basic",
+  2: "starter",
+  3: "pro",
+  4: "enterprise",
+  5: "trial",
+};
+
+
 export default function Hero() {
   const {
     login,
@@ -133,6 +141,7 @@ export default function Hero() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [stripeLoading, setStripeLoading] = useState(false);
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
   const [selectedPlan, setSelectedPlan] = useState(null); // "starter" | "pro" | "enterprise" | null
@@ -170,6 +179,9 @@ export default function Hero() {
   const [forgotErr, setForgotErr] = useState("");
 
   const goToStripeCheckout = async (planId, tokenOverride) => {
+  setStripeLoading(true); // ✅ bloquea UI antes de pedir checkout
+
+  try {
     const tokenToUse = tokenOverride || accessToken;
     const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
 
@@ -191,8 +203,14 @@ export default function Hero() {
     const checkoutUrl = data?.checkout_url;
     if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
 
+    // ✅ aquí ya redirige y no verás la landing porque el overlay está activo
     window.location.href = checkoutUrl;
-  };
+  } catch (err) {
+    setStripeLoading(false); // ✅ si falla, quita overlay y muestra error
+    throw err;
+  }
+};
+
 
   // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
   const handleMainAction = () => {
@@ -217,31 +235,50 @@ export default function Hero() {
   }, [err]);
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
+  if (!stripeLoading) return;
+  const prev = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  return () => {
+    document.body.style.overflow = prev;
+  };
+}, [stripeLoading]);
 
-    const planIdParam = params.get("planId"); // ✅ numérico
-    const m = params.get("mode"); // login/register
+ useEffect(() => {
+  const params = new URLSearchParams(location.search);
 
-    if (planIdParam) {
-      const n = Number(planIdParam);
-      if (!Number.isNaN(n)) {
-        setSelectedPlanId(n);
-        setMode("register");
-        setRegisterStep(1);
-        setErr("");
-        setSuccessMsg("");
-        return;
-      }
-    }
+  const planIdParam = params.get("planId"); // numérico
+  const m = params.get("mode"); // login/register
 
-    if (m === "register") {
+  if (planIdParam) {
+    const n = Number(planIdParam);
+    if (!Number.isNaN(n)) {
+      setSelectedPlanId(n);
+
+      // ✅ Para que vuelva a aparecer en el UI
+      const label = PLAN_LABEL_BY_ID[n] || `plan-${n}`;
+      setSelectedPlan(label);
+
       setMode("register");
       setRegisterStep(1);
-    } else if (m === "login") {
-      setMode("login");
-      setRegisterStep(1);
+      setErr("");
+      setSuccessMsg("");
+      return;
     }
-  }, [location.search]);
+  }
+
+  // ✅ si no viene planId, limpia selección
+  setSelectedPlanId(null);
+  setSelectedPlan(null);
+
+  if (m === "register") {
+    setMode("register");
+    setRegisterStep(1);
+  } else if (m === "login") {
+    setMode("login");
+    setRegisterStep(1);
+  }
+}, [location.search]);
+
 
   /* ========= Step 1: reglas password con dots ========= */
   const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
@@ -1312,6 +1349,65 @@ export default function Hero() {
           {mode === "login" ? renderLoginForm() : renderRegisterForm()}
         </aside>
       )}
+
+      {stripeLoading && (
+  <div className="ax-stripe-overlay" role="alert" aria-live="polite">
+    <div className="ax-stripe-card">
+      <div className="ax-spinner" />
+      <div className="ax-stripe-title">Preparando tu pago…</div>
+      <div className="ax-stripe-sub">
+        Estamos creando tu sesión segura en Stripe. No cierres esta ventana.
+      </div>
+    </div>
+
+    <style>{`
+      .ax-stripe-overlay{
+        position:fixed;
+        inset:0;
+        z-index:9999;
+        background: rgba(15,23,42,.78);
+        backdrop-filter: blur(10px);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding: 24px;
+      }
+      .ax-stripe-card{
+        width:100%;
+        max-width: 420px;
+        border-radius: 18px;
+        border: 1px solid rgba(148,163,184,.45);
+        background: rgba(15,23,42,.96);
+        box-shadow: 0 28px 90px rgba(0,0,0,.45);
+        padding: 18px 18px 16px;
+        text-align:center;
+        color:#e5e7eb;
+      }
+      .ax-stripe-title{
+        font-weight: 900;
+        margin-top: 12px;
+        font-size: 1.05rem;
+      }
+      .ax-stripe-sub{
+        margin-top: 6px;
+        font-size: .85rem;
+        color:#9ca3af;
+        line-height: 1.35;
+      }
+      .ax-spinner{
+        width: 44px;
+        height: 44px;
+        border-radius: 999px;
+        border: 4px solid rgba(148,163,184,.35);
+        border-top-color: rgba(163,230,53,.95);
+        margin: 0 auto;
+        animation: axspin .9s linear infinite;
+      }
+      @keyframes axspin { to { transform: rotate(360deg); } }
+    `}</style>
+  </div>
+)}
+
 
       {/* Forgot Password Modal */}
       {showForgotModal && (
