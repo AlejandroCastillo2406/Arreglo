@@ -232,6 +232,7 @@ export default function ProfileView() {
           border-color: transparent;
           padding:0;
           box-shadow:none;
+          border-radius: 0;
         }
 
         .pf-actions{ display:flex; gap:10px; align-items:center; }
