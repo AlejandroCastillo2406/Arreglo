@@ -347,3 +347,46 @@ select.ax-input.ax-input--error {
 @media (max-width:520px){
   .ax-pw-rules{ grid-template-columns: 1fr; }
 }
+
+/* ===== FIX: Modal "Nuevo usuario" full width en inputs ===== */
+.ax-modal-dialog .rf-modal-body,
+.ax-modal-dialog form {
+  width: 100%;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-control {
+  width: 100%;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-input,
+.ax-modal-dialog .rf-modal-body select.ax-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ===== FIX: Ojo dentro del input (password) sin romper el ancho ===== */
+.ax-modal-dialog .rf-modal-body .ax-input-wrap {
+  position: relative;
+  width: 100%;
+  display: block; /* evita que se encoja */
+}
+
+.ax-modal-dialog .rf-modal-body .ax-input-wrap .ax-input {
+  width: 100%;
+  padding-right: 44px; /* espacio para el ojo */
+  box-sizing: border-box;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-pass-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+}
