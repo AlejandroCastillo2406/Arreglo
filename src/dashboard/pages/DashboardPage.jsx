@@ -8,6 +8,7 @@ import RFCHistoricoModal from "../components/RFCHistoricoModal";
 import ExcedentesModal from "../components/ExcedentesModal";
 import { useAppData } from "../context/AppDataContext";
 import Loader from "../components/Loader";
+import { Link } from "react-router-dom";
 
 function statusToBadge(status = "") {
   const s = (status || "").toLowerCase();
@@ -178,8 +179,8 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
     </div>
 
     <div className="ax-alert-actions">
-      <a
-        href="app/plan"
+      <Link
+        to="/app/plan"
         className="ax-btn ax-btn--dark ax-btn-concil"
         style={{
           textAlign: "center",
@@ -190,7 +191,7 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
         }}
       >
         Ver planes
-      </a>
+      </Link>
     </div>
   </div>
 )}

@@ -618,32 +618,93 @@ export default function TusRfcsView({ setTab }) {
               ]}
             />
           </div>
-
           <button
-  className="ax-btn ax-btn--ghost rf-refresh-btn"
-  type="button"
-  onClick={handleRefresh}
-  style={{ width: "40px" }}
->
-  ↻
-</button>
-
+            className="ax-btn ax-btn--ghost rf-refresh-btn"
+            type="button"
+            onClick={handleRefresh}
+            style={{ width: "40px" }}
+          >
+            ↻
+          </button>
         </div>
 
        {/* TABLA PRINCIPAL */}
-        <div className="ax-table-wrap">
+        {/* TABLA PRINCIPAL / EMPTY STATE */}
+      <div className="ax-table-wrap">
+        {/* Empty state cuando NO hay RFCs (o cuando filtros dejan 0) */}
+        {!rfcsLoading && filteredRows.length === 0 ? (
+          <div className="rf-empty">
+            <div className="rf-empty-inner">
+              <div className="rf-empty-icon" aria-hidden>
+                {/* icono simple premium */}
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M7 3h7l3 3v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M14 3v4a2 2 0 0 0 2 2h4"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M8.5 12h7M8.5 15h7"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+
+              <div className="rf-empty-title">
+                No tienes RFCs disponibles
+              </div>
+
+              <div className="rf-empty-sub">
+                Para comenzar, carga tus RFCs. Los RFCs activos se concilian y cuentan dentro de tu plan.
+              </div>
+
+              <div className="rf-empty-actions">
+                <button
+                  type="button"
+                  className="rf-empty-btn rf-empty-btn--primary"
+                  onClick={() => setTab?.("cargar")}
+                >
+                  Cargar nuevos RFCs
+                </button>
+
+                
+              </div>
+
+              {/* tip extra premium */}
+              <div className="rf-empty-tip">
+                Tip: puedes organizar RFCs por grupos para filtrar y asignar alertas más rápido.
+              </div>
+            </div>
+          </div>
+        ) : (
           <table className="ax-table rf-table">
             <thead>
-              <tr><th>RFC</th><th>Razón social</th><th>Estado SAT</th><th>Estado operativo</th><th>Grupo</th><th>Última actualización</th><th>Acciones</th></tr>
+              <tr>
+                <th>RFC</th>
+                <th>Razón social</th>
+                <th>Estado SAT</th>
+                <th>Estado operativo</th>
+                <th>Grupo</th>
+                <th>Última actualización</th>
+                <th>Acciones</th>
+              </tr>
             </thead>
+
             <tbody>
-              {!rfcsLoading && filteredRows.map((row) => {
+              {rfcsLoading ? null : filteredRows.map((row) => {
                 const badgeCls = satToBadge(row.estado_sat);
-                
-                // --- Lógica de visualización del CARRUSEL ---
-                const rowGroups = getGroupsOfRow(row); // Array de grupos
+
+                const rowGroups = getGroupsOfRow(row);
                 const currentIndex = groupIndices[row.rfc] || 0;
-                // Nos aseguramos de que el índice sea válido
                 const safeIndex = currentIndex < rowGroups.length ? currentIndex : 0;
                 const currentGroupView = rowGroups.length > 0 ? rowGroups[safeIndex] : null;
 
@@ -651,48 +712,80 @@ export default function TusRfcsView({ setTab }) {
                   <tr key={row.rfc}>
                     <td data-label="RFC">{row.rfc}</td>
                     <td data-label="Razón social">{row.razon_social || "—"}</td>
-                    <td data-label="Estado SAT"><span className={badgeCls}>{row.estado_sat || "—"}</span></td>
-                    <td data-label="Estado operativo">
-                       <SmartSelect size="sm" value={row.estado_operativo || "Activo"} allowSearch={false} forceDown onChange={(v) => updateEstado(row.rfc, v)} options={[{ value: "Activo", label: "Activo" }, { value: "Inactivo", label: "Inactivo" }]} />
+                    <td data-label="Estado SAT">
+                      <span className={badgeCls}>{row.estado_sat || "—"}</span>
                     </td>
-                    
-                    {/* --- CELDA DE GRUPOS (CARRUSEL) --- */}
+
+                    <td data-label="Estado operativo">
+                      <SmartSelect
+                        size="sm"
+                        value={row.estado_operativo || "Activo"}
+                        allowSearch={false}
+                        forceDown
+                        onChange={(v) => updateEstado(row.rfc, v)}
+                        options={[
+                          { value: "Activo", label: "Activo" },
+                          { value: "Inactivo", label: "Inactivo" },
+                        ]}
+                      />
+                    </td>
+
                     <td data-label="Grupo">
                       <div className="rf-group-cell">
                         <div className="rf-carousel-top">
-                            {currentGroupView ? (
-                               <span className="rf-carousel-text">
-    {currentGroupView}
-</span>
-                            ) : (
-                                <span className="rf-no-group">Sin grupo</span>
-                            )}
-                            
-                            {/* Botón flecha solo si hay más de 1 grupo */}
-                            <button 
-                                className="rf-carousel-arrow" 
-                                disabled={rowGroups.length <= 1}
-                                onClick={() => handleNextGroup(row.rfc, rowGroups.length)}
-                                title="Ver siguiente grupo"
-                            >
-                                ›
-                            </button>
+                          {currentGroupView ? (
+                            <span className="rf-carousel-text">{currentGroupView}</span>
+                          ) : (
+                            <span className="rf-no-group">Sin grupo</span>
+                          )}
+
+                          <button
+                            className="rf-carousel-arrow"
+                            disabled={rowGroups.length <= 1}
+                            onClick={() => handleNextGroup(row.rfc, rowGroups.length)}
+                            title="Ver siguiente grupo"
+                            type="button"
+                          >
+                            ›
+                          </button>
                         </div>
-                        <button className="rf-assign-trigger" onClick={() => openAssignModal(row)}>
-                            Asignar grupos
+
+                        <button
+                          className="rf-assign-trigger"
+                          onClick={() => openAssignModal(row)}
+                          type="button"
+                        >
+                          Asignar grupos
                         </button>
                       </div>
                     </td>
 
-                    <td data-label="Última actualización">{row.fecha_ultima_actualizacion || "—"}</td>
-                    <td data-label="Acciones"><button className="ax-link rf-danger" onClick={() => deleteProveedor(row.rfc)}>Eliminar</button></td>
+                    <td data-label="Última actualización">
+                      {row.fecha_ultima_actualizacion || "—"}
+                    </td>
+
+                    <td data-label="Acciones">
+                      <button
+                        className="ax-link rf-danger"
+                        onClick={() => deleteProveedor(row.rfc)}
+                        type="button"
+                      >
+                        Eliminar
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        </div>
+        )}
+      </div>
+
+      {/* Mantén paginación solo si hay data */}
+      {!rfcsLoading && filteredRows.length > 0 && (
         <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+      )}
+
       </div>
 
       {/* --- MODAL PARA CREAR GRUPO --- */}

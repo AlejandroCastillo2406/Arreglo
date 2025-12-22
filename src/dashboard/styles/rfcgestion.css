@@ -868,3 +868,141 @@
     animation: none !important;
   }
 }
+
+/* =========================================================
+   RFC Empty State (Premium / Apple-ish)
+   Pegar en: ../styles/rfcgestion.css (o al final)
+   - No rompe ax-* (usa prefijos rf-*)
+========================================================= */
+
+/* Evita overflow horizontal por sombras / min-width */
+.ax-card.rf-card,
+.ax-table-wrap{
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Contenedor Empty */
+.rf-empty{
+  padding: 18px;
+}
+
+.rf-empty-inner{
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(17,24,39,.10);
+  background:
+    radial-gradient(circle at 20% 15%, rgba(164,209,101,.18), transparent 55%),
+    radial-gradient(circle at 85% 90%, rgba(10,37,64,.10), transparent 55%),
+    #ffffff;
+  box-shadow: 0 18px 60px rgba(17,24,39,.08);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* brillo suave */
+.rf-empty-inner::before{
+  content:"";
+  position:absolute;
+  right:-180px;
+  top:-180px;
+  width: 420px;
+  height: 420px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 30% 30%, rgba(164,209,101,.22), rgba(164,209,101,0));
+  pointer-events:none;
+}
+
+/* Icon */
+.rf-empty-icon{
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,.85);
+  border: 1px solid rgba(17,24,39,.10);
+  box-shadow: 0 14px 40px rgba(17,24,39,.08);
+  color: #0b1220;
+}
+
+/* Title/Sub */
+.rf-empty-title{
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--text, #0b1220);
+}
+
+.rf-empty-sub{
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted, #6b7280);
+  max-width: 72ch;
+}
+
+/* Actions */
+.rf-empty-actions{
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Buttons (premium, homogéneos) */
+.rf-empty-btn{
+  appearance: none;
+  border: 0;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.rf-empty-btn:active{ transform: translateY(1px); }
+.rf-empty-btn:disabled{ opacity:.65; cursor:not-allowed; box-shadow:none; }
+
+.rf-empty-btn--primary{
+  background: linear-gradient(135deg, var(--brand, #a4d165), var(--brand-600, #7fb64d));
+  color:#0b1220;
+  box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 14px 35px rgba(164,209,101,.28);
+}
+
+.rf-empty-btn--primary:hover{ filter: brightness(1.02); transform: translateY(-1px); }
+
+.rf-empty-btn--ghost{
+  background: rgba(243,244,246,.9);
+  border: 1px solid rgba(17,24,39,.12);
+  color: #0b1220;
+  box-shadow: 0 10px 22px rgba(17,24,39,.06);
+}
+
+.rf-empty-btn--ghost:hover{ filter: brightness(0.98); }
+
+/* Tip */
+.rf-empty-tip{
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted, #6b7280);
+}
+
+/* Responsive: botones full width en mobile */
+@media (max-width: 560px){
+  .rf-empty{ padding: 14px; }
+  .rf-empty-inner{ padding: 14px; border-radius: 16px; }
+  .rf-empty-actions{ flex-direction: column; }
+  .rf-empty-btn{ width: 100%; }
+}

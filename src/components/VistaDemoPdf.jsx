@@ -6,7 +6,7 @@ export default function VistaDemoPdf() {
   const navigate = useNavigate();
 
   // Nombre exacto del archivo que pusiste en la carpeta /public
-  const pdfUrl = "../../public/Reporte.pdf"; // ajustar a /Reporte.pdf para desplegar
+  const pdfUrl = "./Reporte.pdf"; // ajustar a /Reporte.pdf para desplegar
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f3f4f6' }}>

@@ -1,6 +1,7 @@
 
 .pp-premium{
-  max-width: 1200px;
+  max-width: 100%;
+  width: 1200px;
   margin: 0 auto;
   color: #0b1220;
   -webkit-font-smoothing: antialiased;
