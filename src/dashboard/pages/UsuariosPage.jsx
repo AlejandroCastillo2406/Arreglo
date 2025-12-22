@@ -14,6 +14,7 @@ function joinUrl(base, path) {
   return base + path;
 }
 
+
 function formatDate(value) {
   if (value === null) return "Sin acceso aún";
   if (!value) return "—";

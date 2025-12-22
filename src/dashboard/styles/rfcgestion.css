@@ -796,3 +796,75 @@
 .ax-btn--ghost{
   margin-top: 0;
 }
+
+/* =========================
+   MODAL ANIMATIONS (Ax)
+   ========================= */
+
+/* Estado base: cerrado (pero existe en DOM) */
+.ax-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none; /* evita clicks cuando está cerrado */
+}
+
+/* Abierto */
+.ax-modal.ax-modal--open {
+  pointer-events: auto;
+}
+
+/* Backdrop */
+.ax-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  opacity: 0;
+  transition: opacity 180ms ease, backdrop-filter 180ms ease;
+  backdrop-filter: blur(0px);
+}
+
+/* Dialog */
+.ax-modal-dialog {
+  position: relative;
+  margin: 5vh auto;
+  width: min(92vw, 560px);
+  transform: translateY(14px) scale(0.98);
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(.2,.9,.2,1), opacity 220ms ease;
+  will-change: transform, opacity;
+}
+
+/* Cuando abre: animación in */
+.ax-modal--open .ax-modal-backdrop {
+  opacity: 1;
+  backdrop-filter: blur(3px);
+}
+
+.ax-modal--open .ax-modal-dialog {
+  transform: translateY(0px) scale(1);
+  opacity: 1;
+}
+
+/* Animación out (al cerrar) se logra por transición inversa.
+   Importante: que el modal NO se desmonte del DOM de inmediato. */
+
+/* Opcional: “pop” sutil al abrir */
+.ax-modal--open .ax-modal-dialog {
+  animation: axModalPop 260ms cubic-bezier(.2,.9,.2,1) both;
+}
+
+@keyframes axModalPop {
+  0%   { transform: translateY(14px) scale(0.98); opacity: 0; }
+  60%  { transform: translateY(-2px) scale(1.01); opacity: 1; }
+  100% { transform: translateY(0px) scale(1); opacity: 1; }
+}
+
+/* Accesibilidad: reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  .ax-modal-backdrop,
+  .ax-modal-dialog {
+    transition: none !important;
+    animation: none !important;
+  }
+}
