@@ -23,16 +23,24 @@ export default function NavBar() {
 
   
   const handleCtaClick = () => {
-      closeMenu();
-      if (isAuthenticated) {
-          navigate("/app");
-      } else {
-          // Si quieres que baje al formulario de login en la landing, 
-          // o puedes redirigir a una pagina de login dedicada.
-          // Como tu login está en el Hero, quizás quieras hacer scroll al top.
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-  };
+  closeMenu();
+
+  if (isAuthenticated) {
+    navigate("/app");
+    return;
+  }
+
+  
+  navigate("/?mode=register", { replace: false });
+
+  
+  setTimeout(() => {
+    const el = document.getElementById("auth-card");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  }, 80);
+};
+
 
   const handleContactClick = () => {
       navigate("/Contact");

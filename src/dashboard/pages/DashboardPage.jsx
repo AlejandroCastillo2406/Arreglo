@@ -35,6 +35,8 @@ export default function DashboardPage() {
     alertasLoading,
     alertasError,
     loadAlertas,
+    tenantMe,
+    loadTenantMe,
   } = useAppData();
 
   const [page, setPage] = useState(1);
@@ -50,6 +52,15 @@ export default function DashboardPage() {
     if (!tenant_api_key) return;
     loadStats().catch(() => {});
   }, [loadStats, tenant_api_key]);
+
+  useEffect(() => {
+  if (!tenant_api_key) return;
+  loadTenantMe().catch(() => {});
+}, [loadTenantMe, tenant_api_key]);
+
+const isFreePlan = Number(tenantMe?.plan_id) === 5;
+
+
 
   // Cargar alertas para la página actual (usa cache en contexto)
   useEffect(() => {
@@ -154,6 +165,38 @@ export default function DashboardPage() {
   return (
     <>
       {isInitialLoading && <Loader text="Cargando tu información.." />}
+
+      {!overLimit && isFreePlan && (
+  <div className="ax-alert ax-alert--info">
+    <div className="ax-alert-content">
+      <div className="ax-alert-title">
+        Estás en plan <strong>Free</strong>.
+      </div>
+      <div className="ax-alert-sub">
+        Actualiza tu plan para desbloquear más RFCs, conciliación automática y mejores reportes.
+      </div>
+    </div>
+
+    <div className="ax-alert-actions">
+      <a
+        href="app/plan"
+        className="ax-btn ax-btn--dark ax-btn-concil"
+        style={{
+          textAlign: "center",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          textDecoration: "none",
+        }}
+      >
+        Ver planes
+      </a>
+    </div>
+  </div>
+)}
+
+
+
       {overLimit && (
         <div className="ax-alert ax-alert--warn">
           <div className="ax-alert-content">
