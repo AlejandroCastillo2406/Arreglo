@@ -5,15 +5,20 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../dashboard/context/AuthContext";
 import config from "../dashboard/utils/config";
 
-// ✅ Base URL (si tu config ya lo trae)
+// ✅ Base URL
 const { VITE_APP_BACKEND } = config;
 
-// Helper joinUrl (igual que usas en otras pantallas)
+// Helper joinUrl
 function joinUrl(base, path) {
   if (!base) return path;
   if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
   if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
   return base + path;
+}
+
+function moneyMXN(n) {
+  const num = Number(n ?? 0);
+  return num.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 }
 
 // 🔧 Config UI extra (porque el back no trae estos campos)
@@ -54,39 +59,35 @@ function planKeyFromNombre(nombre = "") {
 export default function PricingPlans() {
   const [rfc, setRfc] = useState(25);
   const [loadingPlans, setLoadingPlans] = useState(true);
-  const [plans, setPlans] = useState([]); // 👈 ahora viene del back
+  const [plans, setPlans] = useState([]); // viene del back (mapeado para cards)
   const [plansError, setPlansError] = useState("");
   const navigate = useNavigate();
- const { isAuthenticated, accessToken } = useAuth();
+  const { isAuthenticated, accessToken } = useAuth();
 
+  const goToStripeCheckout = async (planId) => {
+    const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
 
-const goToStripeCheckout = async (planId) => {
-  const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({}),
+    });
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`, // ✅ tu token real
-    },
-    body: JSON.stringify({}), // por si el back espera body
-  });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
+    }
 
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
-  }
+    const data = await res.json().catch(() => ({}));
+    const checkoutUrl = data?.checkout_url;
 
-  const data = await res.json().catch(() => ({}));
-  const checkoutUrl = data?.checkout_url;
+    if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
 
-  if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
-
-  window.location.href = checkoutUrl;
-};
-
-
-
+    window.location.href = checkoutUrl;
+  };
 
   // ✅ Fetch planes
   useEffect(() => {
@@ -109,43 +110,45 @@ const goToStripeCheckout = async (planId) => {
         }
 
         const data = await res.json();
-
         const rawPlans = Array.isArray(data?.planes) ? data.planes : [];
 
         // ✅ Solo activos
         const active = rawPlans.filter((p) => p?.activo);
 
-        // ✅ Mapea a tu UI
+        // ✅ Mapea a tu UI (cards)
         const mapped = active
           .map((p) => {
             const key = planKeyFromNombre(p?.nombre);
             const ui = key ? UI_BY_PLAN_NAME[key] : null;
 
-            // Si el plan no es uno de los 3 conocidos, igual lo mostramos con defaults
-            const safeFeatures = ui?.features ?? (p?.conciliacion_automatica ? ["Conciliación automática"] : ["Acceso al plan"]);
+            const safeFeatures =
+              ui?.features ??
+              (p?.conciliacion_automatica ? ["Conciliación automática"] : ["Acceso al plan"]);
             const safeTagline = ui?.tagline ?? (p?.descripcion || "Plan disponible.");
             const safeCta = ui?.cta ?? "Elegir plan";
 
             return {
-              // 🔥 importante: guardamos id numérico real del back
               backendId: p.id,
-              // id "lógico" para tu UI (para resaltar/tabla)
               id: key ?? `plan-${p.id}`,
               name: p?.nombre ?? "Plan",
               price: Number(p?.precio ?? 0),
-              limit: Number(p?.limite_proveedores ?? 0), // lo usamos como “RFCs”/capacidad en tu UI
+              limit: Number(p?.limite_proveedores ?? 0),
               capacityLabel: `${Number(p?.limite_proveedores ?? 0).toLocaleString()} RFCs`,
               tagline: safeTagline,
               popular: Boolean(ui?.popular),
               cta: safeCta,
               features: safeFeatures,
-              // extras del back por si luego los quieres mostrar
+
+              // extras del back (para comparativa dinámica)
               limite_usuarios: p?.limite_usuarios,
+              limite_proveedores: p?.limite_proveedores,
               conciliacion_automatica: p?.conciliacion_automatica,
+              api_webhooks: p?.api_webhooks,
+              historico_meses: p?.historico_meses,
               descripcion: p?.descripcion,
+              activo: p?.activo,
             };
           })
-          // opcional: ordena por precio asc
           .sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
 
         if (mounted) setPlans(mapped);
@@ -162,11 +165,10 @@ const goToStripeCheckout = async (planId) => {
     };
   }, []);
 
-  // Determina plan por cantidad de RFCs (usando tu lógica original, pero ahora con planes dinámicos)
+  // Determina plan por cantidad de RFCs
   const activePlan = useMemo(() => {
     if (!plans.length) return null;
 
-    // Si tienes los 3 planes conocidos, aplica tus thresholds
     const hasStarter = plans.some((p) => p.id === "starter");
     const hasPro = plans.some((p) => p.id === "pro");
     const hasEnt = plans.some((p) => p.id === "enterprise");
@@ -177,7 +179,6 @@ const goToStripeCheckout = async (planId) => {
       return plans.find((p) => p.id === "enterprise") || plans[plans.length - 1];
     }
 
-    // Fallback genérico: el plan cuya “limit” cubre el rfc (o el último)
     const sorted = [...plans].sort((a, b) => (a.limit ?? 0) - (b.limit ?? 0));
     return sorted.find((p) => (p.limit ?? 0) >= rfc) || sorted[sorted.length - 1];
   }, [plans, rfc]);
@@ -191,36 +192,72 @@ const goToStripeCheckout = async (planId) => {
   }, [rfc]);
 
   const snapToPlan = (planId) => {
-    // Mantengo tu comportamiento original
     if (planId === "starter") setRfc(500);
     else if (planId === "pro") setRfc(2000);
     else if (planId === "enterprise") setRfc(10000);
   };
 
   const onChoosePlan = (plan) => {
-  if (!plan) return;
+    if (!plan) return;
 
-  if (!isAuthenticated) {
-    navigate(`/?mode=register&planId=${encodeURIComponent(plan.backendId)}`);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return;
-  }
+    if (!isAuthenticated) {
+      navigate(`/?mode=register&planId=${encodeURIComponent(plan.backendId)}`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
 
-  goToStripeCheckout(plan.backendId).catch((e) => {
-    console.error(e);
-    alert(e?.message || "Error creando checkout.");
-  });
-};
+    goToStripeCheckout(plan.backendId).catch((e) => {
+      console.error(e);
+      alert(e?.message || "Error creando checkout.");
+    });
+  };
 
+  /* =========================================================
+     ✅ COMPARATIVA: dinámica como dashboard (hasta 6 planes)
+     - Usa los campos reales del back
+     - Resalta columna activa según slider (activePlanId)
+  ========================================================= */
+  const comparePlans = useMemo(() => {
+    return (Array.isArray(plans) ? plans : []).filter(Boolean).slice(0, 6);
+  }, [plans]);
 
-  // --- COMPARATIVA DE CARACTERÍSTICAS (igual que antes) ---
-  const comparisonRows = [
-    { label: "Frecuencia de monitoreo", starter: "Mensual", pro: "Carga SAT", enterprise: "Diario (Federal)" },
-    { label: "Historial fiscal disponible", starter: "Mes actual", pro: "6 meses", enterprise: "12 meses" },
-    { label: "API & Webhooks", starter: false, pro: true, enterprise: true },
-    { label: "Descarga de evidencia (PDF/CSV)", starter: true, pro: true, enterprise: true },
-    { label: "Conciliación automática SAT", starter: true, pro: true, enterprise: true },
-  ];
+  const activeCompareKey = useMemo(() => {
+    // en landing, activePlanId es el id "lógico" (starter/pro/plan-XX)
+    // por eso comparamos contra comparePlans[i].id
+    if (activePlanId) return activePlanId;
+    return comparePlans?.[0]?.id ?? null;
+  }, [activePlanId, comparePlans]);
+
+  const comparisonRows = useMemo(() => {
+    const val = (p, key, fallback = "—") => {
+      const v = p?.[key];
+      return v === null || v === undefined || v === "" ? fallback : v;
+    };
+
+    const makeRow = (label, getter) => {
+      const row = { label };
+      for (const p of comparePlans) row[p.id] = getter(p);
+      return row;
+    };
+
+    return [
+      makeRow("Precio / mes", (p) => moneyMXN(p?.price ?? p?.precio)),
+      makeRow("Usuarios", (p) => val(p, "limite_usuarios")),
+      makeRow("RFCs / Proveedores", (p) => val(p, "limite_proveedores", p?.limit ?? "—")),
+      makeRow("Conciliación automática", (p) => !!p?.conciliacion_automatica),
+      makeRow("API & Webhooks", (p) => {
+        const raw = p?.api_webhooks;
+        if (typeof raw === "boolean") return raw;
+        // si back manda string/number: intentamos inferir
+        if (raw === "true" || raw === "1") return true;
+        if (raw === "false" || raw === "0") return false;
+        return raw ?? false;
+      }),
+      makeRow("Histórico fiscal (meses)", (p) => val(p, "historico_meses", "—")),
+    ];
+  }, [comparePlans]);
+
+  const showCompare = comparePlans.length >= 2;
 
   return (
     <section className="pp-wrap" id="planes">
@@ -281,7 +318,7 @@ const goToStripeCheckout = async (planId) => {
         </div>
       )}
 
-      {/* CARDS DE PLANES */}
+      {/* CARDS DE PLANES (no tocadas) */}
       {!loadingPlans && !plansError && (
         <section className="pp-plans">
           {plans.map((plan) => {
@@ -352,8 +389,8 @@ const goToStripeCheckout = async (planId) => {
         Plan seleccionado: <b>{activePlan?.name ?? "—"}</b> · {rfc.toLocaleString()} RFCs
       </p>
 
-      {/* COMPARATIVA (solo si existen los 3 ids conocidos) */}
-      {["starter", "pro", "enterprise"].every((k) => plans.some((p) => p.id === k)) && (
+      {/* ✅ COMPARATIVA (dinámica) */}
+      {showCompare && (
         <section className="pp-compare">
           <header className="pp-compare-header">
             <h3>Comparativa de características</h3>
@@ -361,45 +398,54 @@ const goToStripeCheckout = async (planId) => {
           </header>
 
           <div className="pp-compare-card">
-            <table className="pp-compare-table">
-              <thead>
-                <tr>
-                  <th scope="col">Característica</th>
-                  <th scope="col" className={activePlanId === "starter" ? "is-active" : ""}>
-                    Starter
-                  </th>
-                  <th scope="col" className={activePlanId === "pro" ? "is-active" : ""}>
-                    Pro
-                  </th>
-                  <th scope="col" className={activePlanId === "enterprise" ? "is-active" : ""}>
-                    Enterprise
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {comparisonRows.map((row) => (
-                  <tr key={row.label}>
-                    <th scope="row">{row.label}</th>
-
-                    {["starter", "pro", "enterprise"].map((colId) => {
-                      const value = row[colId];
-                      const isBool = typeof value === "boolean";
-                      const isActiveCol = activePlanId === colId;
-
-                      return (
-                        <td key={colId} className={isActiveCol ? "is-active" : ""}>
-                          {isBool ? (
-                            value ? <span className="pp-comp-check">✓</span> : <span className="pp-comp-dash">—</span>
-                          ) : (
-                            value
-                          )}
-                        </td>
-                      );
-                    })}
+            <div className="pp-compare-scroll">
+              <table className="pp-compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Característica</th>
+                    {comparePlans.map((p) => (
+                      <th
+                        key={p?.id}
+                        scope="col"
+                        className={activeCompareKey === p?.id ? "is-active" : ""}
+                      >
+                        {p?.name || "—"}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+
+                <tbody>
+                  {comparisonRows.map((row) => (
+                    <tr key={row.label}>
+                      <th scope="row">{row.label}</th>
+
+                      {comparePlans.map((p) => {
+                        const value = row[p?.id];
+                        const isBool = typeof value === "boolean";
+                        const isActiveCol = activeCompareKey === p?.id;
+
+                        return (
+                          <td key={p?.id} className={isActiveCol ? "is-active" : ""}>
+                            {isBool ? (
+                              value ? (
+                                <span className="pp-comp-check">✓</span>
+                              ) : (
+                                <span className="pp-comp-dash">—</span>
+                              )
+                            ) : (
+                              value ?? "—"
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="pp-compare-hint">Desliza para ver todas las columnas.</div>
           </div>
         </section>
       )}
