@@ -1,7 +1,22 @@
+// axfiis-front/src/dashboard/pages/PlanPage.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import "../styles/plans.css";
 import { useAppData } from "../context/AppDataContext";
 import FullPageLoader from "../components/Loader";
+
+// ✅ AUTH + CONFIG (ajusta ruta si tu AuthContext está en otro lado)
+import { useAuth } from "../context/AuthContext";
+import config from "../utils/config";
+
+const { VITE_APP_BACKEND } = config;
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
 function moneyMXN(n) {
   const num = Number(n ?? 0);
   return num.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
@@ -104,7 +119,7 @@ function cycleMeta({ startISO, endISO }) {
   };
 }
 
-export default function PricingPlans() {
+export default function PlanPage() {
   const {
     plans,
     plansLoading,
@@ -119,13 +134,27 @@ export default function PricingPlans() {
     loadMyPlan,
   } = useAppData();
 
+  // ✅ token para Stripe checkout
+  const { accessToken } = useAuth();
+
   const [msg, setMsg] = useState("");
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   useEffect(() => {
     if (!plansLoaded && !plansLoading) loadPlans();
     if (!myPlanLoaded && !myPlanLoading) loadMyPlan();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ✅ bloquear scroll cuando checkoutLoading (como en tu Hero)
+  useEffect(() => {
+    if (!checkoutLoading) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [checkoutLoading]);
 
   const err = plansError || myPlanError || "";
   const myPlanId = myPlan?.id ?? null;
@@ -141,7 +170,7 @@ export default function PricingPlans() {
     return arr;
   }, [plans]);
 
-  // ✅ Resalta Pro (si existe) como popular, pero no dependemos de "enterprise/starter"
+  // ✅ Resalta Pro (si existe) como popular
   const popularPlanId = useMemo(() => {
     const pro = pickPlanByName(sortedPlans, ["pro"]);
     if (pro?.id) return pro.id;
@@ -161,9 +190,50 @@ export default function PricingPlans() {
     setMsg("Cancelación pendiente: conecta el endpoint de cancelación cuando esté listo.");
   }
 
-  async function handleUpgradePlan(plan) {
+  // ✅ STRIPE CHECKOUT: POST /api/v1/planes/{plan_id}/checkout
+  async function goToStripeCheckout(planId) {
+    setCheckoutLoading(true);
     setMsg("");
-    setMsg(`Actualización pendiente: conecta el endpoint para cambiar al plan "${plan?.nombre}".`);
+
+    try {
+      if (!accessToken) {
+        throw new Error("Sesión no válida. Inicia sesión nuevamente.");
+      }
+
+      const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
+      }
+
+      const data = await res.json().catch(() => ({}));
+      const checkoutUrl = data?.checkout_url;
+
+      if (!checkoutUrl) {
+        throw new Error("El backend no devolvió checkout_url.");
+      }
+
+      // ✅ redirige a Stripe
+      window.location.href = checkoutUrl;
+    } catch (e) {
+      setCheckoutLoading(false);
+      setMsg(e?.message || "Error al crear la sesión de pago.");
+    }
+  }
+
+  async function handleUpgradePlan(plan) {
+    if (!plan?.id) return;
+    await goToStripeCheckout(plan.id);
   }
 
   // ✅ TABLA: mostrar TODOS los planes (o limita a 6 si quieres)
@@ -171,7 +241,7 @@ export default function PricingPlans() {
     return (Array.isArray(sortedPlans) ? sortedPlans : []).filter(Boolean).slice(0, 6);
   }, [sortedPlans]);
 
-  // ✅ Filas dinámicas basadas en comparePlans (ya no p0/p1/p2)
+  // ✅ Filas dinámicas basadas en comparePlans
   const comparisonRows = useMemo(() => {
     const val = (p, key, fallback = "—") => {
       const v = p?.[key];
@@ -209,21 +279,84 @@ export default function PricingPlans() {
     return `Renueva el ${fmtDate(myPlan?.fecha_fin_plan)}`;
   }, [cycle, myPlan?.fecha_fin_plan]);
 
+  const isInitialLoading =
+    (plansLoading && !plansLoaded) || (myPlanLoading && !myPlanLoaded);
 
-  const isInitialLoading = (plansLoading && !plansLoaded) || (myPlanLoading && !myPlanLoaded);
-  
   return (
-
     <section className="pp-wrap pp-wrap--dash pp-premium">
       {isInitialLoading && <FullPageLoader text="Cargando información de planes…" />}
+
+      {/* ✅ overlay cuando creando checkout Stripe */}
+      {checkoutLoading && (
+        <div className="ax-stripe-overlay" role="alert" aria-live="polite">
+          <div className="ax-stripe-card">
+            <div className="ax-spinner" />
+            <div className="ax-stripe-title">Preparando tu pago…</div>
+            <div className="ax-stripe-sub">
+              Estamos creando tu sesión segura en Stripe. No cierres esta ventana.
+            </div>
+          </div>
+
+          <style>{`
+            .ax-stripe-overlay{
+              position:fixed;
+              inset:0;
+              z-index:9999;
+              background: rgba(15,23,42,.78);
+              backdrop-filter: blur(10px);
+              display:flex;
+              align-items:center;
+              justify-content:center;
+              padding: 24px;
+            }
+            .ax-stripe-card{
+              width:100%;
+              max-width: 420px;
+              border-radius: 18px;
+              border: 1px solid rgba(148,163,184,.45);
+              background: rgba(15,23,42,.96);
+              box-shadow: 0 28px 90px rgba(0,0,0,.45);
+              padding: 18px 18px 16px;
+              text-align:center;
+              color:#e5e7eb;
+            }
+            .ax-stripe-title{
+              font-weight: 900;
+              margin-top: 12px;
+              font-size: 1.05rem;
+            }
+            .ax-stripe-sub{
+              margin-top: 6px;
+              font-size: .85rem;
+              color:#9ca3af;
+              line-height: 1.35;
+            }
+            .ax-spinner{
+              width: 44px;
+              height: 44px;
+              border-radius: 999px;
+              border: 4px solid rgba(148,163,184,.35);
+              border-top-color: rgba(163,230,53,.95);
+              margin: 0 auto;
+              animation: axspin .9s linear infinite;
+            }
+            @keyframes axspin { to { transform: rotate(360deg); } }
+          `}</style>
+        </div>
+      )}
+
       {/* HEADER */}
-      <header className="pp-header pp-header--dash" style={{display: 'flex', justifyContent: 'space-between'}}>
+      <header
+        className="pp-header pp-header--dash"
+        style={{ display: "flex", justifyContent: "space-between" }}
+      >
         <div>
           <h2 className="pp-title">Planes</h2>
           <p className="pp-sub">
             Administra tu plan actual y cambia de nivel cuando tu operación crezca.
           </p>
         </div>
+
         <div className="pp-top-actions">
           <button
             type="button"
@@ -234,9 +367,10 @@ export default function PricingPlans() {
               await loadMyPlan({ force: true });
               setMsg("Planes actualizados.");
             }}
-            disabled={plansLoading || myPlanLoading}
+            disabled={plansLoading || myPlanLoading || checkoutLoading}
+            title="Recargar"
           >
-            {plansLoading || myPlanLoading ? "↻" : "↻"}
+            ↻
           </button>
         </div>
       </header>
@@ -265,7 +399,6 @@ export default function PricingPlans() {
                 {myPlanLoading ? " " : myPlan?.descripcion || " "}
               </div>
 
-              {/* Estado de ciclo + progress */}
               {!!cycle && (
                 <div className="pp-cycle">
                   <div className="pp-cycle-row">
@@ -326,10 +459,8 @@ export default function PricingPlans() {
                 <button
                   className="pp-btn pp-btn--ghost"
                   type="button"
-                  disabled={!myPlanId || myPlanLoading}
-                  onClick={() =>
-                    setMsg(`Plan activo hasta ${fmtDateTime(myPlan?.fecha_fin_plan)}.`)
-                  }
+                  disabled={!myPlanId || myPlanLoading || checkoutLoading}
+                  onClick={() => setMsg(`Plan activo hasta ${fmtDateTime(myPlan?.fecha_fin_plan)}.`)}
                 >
                   Ver detalles
                 </button>
@@ -337,7 +468,7 @@ export default function PricingPlans() {
                 <button
                   className="pp-btn pp-btn--danger"
                   type="button"
-                  disabled={!myPlanId || myPlanLoading}
+                  disabled={!myPlanId || myPlanLoading || checkoutLoading}
                   onClick={handleCancelPlan}
                 >
                   Cancelar plan
@@ -373,12 +504,12 @@ export default function PricingPlans() {
         </div>
       </section>
 
-      {/* PLANES DISPONIBLES - cards estilo landing */}
+      {/* PLANES DISPONIBLES */}
       <section className="pp-section">
         <div className="pp-section-head">
           <div>
             <h3>Planes disponibles</h3>
-            <p>Cambia de plan cuando lo necesites. Se aplicará en tu siguiente ciclo.</p>
+            <p>Selecciona el plan para continuar a pago en Stripe.</p>
           </div>
         </div>
 
@@ -465,11 +596,9 @@ export default function PricingPlans() {
                       className="pp-cta"
                       type="button"
                       onClick={() =>
-                        setMsg(
-                          `Este es tu plan actual. Vigencia: ${fmtDateTime(myPlan?.fecha_fin_plan)}.`
-                        )
+                        setMsg(`Este es tu plan actual. Vigencia: ${fmtDateTime(myPlan?.fecha_fin_plan)}.`)
                       }
-                      disabled={myPlanLoading}
+                      disabled={myPlanLoading || checkoutLoading}
                       style={{ background: "var(--dark)", color: "#fff" }}
                     >
                       Plan actual
@@ -483,10 +612,10 @@ export default function PricingPlans() {
                         .filter(Boolean)
                         .join(" ")}
                       type="button"
-                      disabled={inactive || myPlanLoading}
+                      disabled={inactive || myPlanLoading || checkoutLoading}
                       onClick={() => handleUpgradePlan(plan)}
                     >
-                      Actualizar plan
+                      {checkoutLoading ? "Preparando…" : "Elegir plan"}
                     </button>
                   )}
                 </div>
@@ -533,15 +662,7 @@ export default function PricingPlans() {
 
                         return (
                           <td key={p?.id} className={isActiveCol ? "is-active" : ""}>
-                            {isBool ? (
-                              value ? (
-                                <span className="pp-comp-check">✓</span>
-                              ) : (
-                                <span className="pp-comp-dash">—</span>
-                              )
-                            ) : (
-                              value ?? "—"
-                            )}
+                            {isBool ? (value ? <span className="pp-comp-check">✓</span> : <span className="pp-comp-dash">—</span>) : (value ?? "—")}
                           </td>
                         );
                       })}

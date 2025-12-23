@@ -390,3 +390,62 @@ select.ax-input.ax-input--error {
   cursor: pointer;
   z-index: 2;
 }
+
+
+/*Nuevos cambios*/
+/* Backdrop centrado con padding para que el modal no pegue arriba/abajo */
+.ax-modal{
+  position: fixed;
+  inset: 0;
+  display: none;
+  z-index: 9999;
+}
+.ax-modal.ax-modal--open{
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.ax-modal-dialog{
+  width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;              
+  border-radius: 16px;
+}
+
+
+.ax-modal-head{
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+}
+
+
+.rf-modal-body{
+  overflow: auto;
+  max-height: calc(100vh - 32px - 64px - 72px);
+  padding-right: 4px; 
+}
+
+
+.ax-modal-foot{
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  z-index: 2;
+  padding-top: 10px;
+}
+
+
+@media (max-height: 760px){
+  .ax-modal.ax-modal--open{ padding: 10px; }
+  .ax-modal-dialog{ max-height: calc(100vh - 20px); }
+  .rf-modal-body{ max-height: calc(100vh - 20px - 56px - 64px); }
+}
+
+
+@media (max-height: 680px){
+  .rf-modal-body{ max-height: calc(100vh - 20px - 52px - 60px); }
+  .ax-pw-rules{ grid-template-columns: 1fr; }
+}

@@ -198,19 +198,20 @@ export default function PricingPlans() {
   };
 
   const onChoosePlan = (plan) => {
-    if (!plan) return;
+  if (!plan) return;
 
-    if (!isAuthenticated) {
-      navigate(`/?mode=register&planId=${encodeURIComponent(plan.backendId)}`);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
+  if (!isAuthenticated) {
+    navigate(`/?mode=register`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
 
-    goToStripeCheckout(plan.backendId).catch((e) => {
-      console.error(e);
-      alert(e?.message || "Error creando checkout.");
-    });
-  };
+  goToStripeCheckout(plan.backendId).catch((e) => {
+    console.error(e);
+    alert(e?.message || "Error creando checkout.");
+  });
+};
+
 
   /* =========================================================
      ✅ COMPARATIVA: dinámica como dashboard (hasta 6 planes)
