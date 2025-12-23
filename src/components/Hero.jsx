@@ -1018,6 +1018,7 @@ export default function Hero() {
             setRegisterStep(1);
             setErr("");
             setSuccessMsg("");
+            navigate({ pathname: location.pathname, search: "" }, { replace: true });
           }}
         >
           Inicia sesión
