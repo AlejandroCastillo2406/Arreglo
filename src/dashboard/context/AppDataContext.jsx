@@ -22,6 +22,12 @@ const {
   VITE_GET_MY_PLAN,
 } = config;
 
+// ✅ USERS (nuevo)
+const USERS_PATH = "/api/v1/auth/users";
+const CREATE_USER_PATH = "/api/v1/auth/create-user";
+const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
+
+
 function friendlyApiError(raw = "") {
   let msg = (raw || "").toString().trim();
 
@@ -707,6 +713,165 @@ export function AppDataProvider({ children }) {
     [tenant_api_key, myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
   );
 
+    // =========================
+  // ✅ USUARIOS (NUEVO - cache en context)
+  // =========================
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
+  const [usersLoaded, setUsersLoaded] = useState(false);
+
+  const loadUsers = useCallback(
+    async ({ force = false } = {}) => {
+      const token = getBearerToken();
+      if (!token) {
+        setUsers([]);
+        setUsersLoaded(false);
+        setUsersError("No hay sesión activa. Inicia sesión para ver usuarios.");
+        return [];
+      }
+
+      if (usersLoaded && !force) return users;
+
+      try {
+        setUsersLoading(true);
+        setUsersError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, USERS_PATH);
+        const res = await fetch(url, {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => []);
+        const list = Array.isArray(data) ? data : [];
+        setUsers(list);
+        setUsersLoaded(true);
+        return list;
+      } catch (e) {
+        setUsers([]);
+        setUsersLoaded(false);
+        setUsersError(friendlyApiError(e?.message || "Error cargando usuarios"));
+        throw e;
+      } finally {
+        setUsersLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND, usersLoaded, users]
+  );
+
+  const createUser = useCallback(
+    async (payload) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+
+      const url = joinUrl(VITE_APP_BACKEND, CREATE_USER_PATH);
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload || {}),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const created = await res.json().catch(() => null);
+
+      await loadUsers({ force: true });
+      return created;
+    },
+    [VITE_APP_BACKEND, loadUsers]
+  );
+
+  const updateUser = useCallback(
+    async (userId, payload) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+      if (!userId) throw new Error("Falta userId.");
+
+      const url = joinUrl(VITE_APP_BACKEND, `${UPDATE_USER_PATH}/${encodeURIComponent(userId)}`);
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload || {}),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const updated = await res.json().catch(() => null);
+
+      if (updated && typeof updated === "object") {
+        setUsers((prev) =>
+          prev.map((u) => (u?.id === userId ? { ...u, ...updated } : u))
+        );
+      } else {
+        await loadUsers({ force: true });
+      }
+
+      return updated;
+    },
+    [VITE_APP_BACKEND, loadUsers]
+  );
+
+  const assignGroupsToUser = useCallback(
+    async (userId, gruposArray = []) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+      if (!userId) throw new Error("Falta userId.");
+
+      const url = joinUrl(
+        VITE_APP_BACKEND,
+        `/api/v1/auth/users/${encodeURIComponent(userId)}/grupos`
+      );
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ grupos: Array.isArray(gruposArray) ? gruposArray : [] }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => (u?.id === userId ? { ...u, grupos: gruposArray } : u))
+      );
+
+      return true;
+    },
+    [VITE_APP_BACKEND]
+  );
+
+
   const value = {
     // stats
     stats: stats || {
@@ -776,6 +941,15 @@ export function AppDataProvider({ children }) {
     myPlanError,
     myPlanLoaded,
     loadMyPlan,
+
+    users,
+    usersLoading,
+    usersError,
+    usersLoaded,
+    loadUsers,
+    createUser,
+    updateUser,
+    assignGroupsToUser,
   };
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

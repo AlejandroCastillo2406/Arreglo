@@ -423,7 +423,7 @@ export default function Hero() {
             ? tenantNombreComercial || tenantRazonSocial
             : tenantNombreComercial || fullName,
 
-        plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
+        // plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
       };
 
       const regRes = await fetch(registerUrl, {
@@ -449,7 +449,7 @@ export default function Hero() {
       }
 
       // ✅ 3) si no hay plan, entra normal al dashboard
-      navigate("/app", { replace: true });
+      navigate("/app/plan", { replace: true });
 
       setRegPassword("");
       setRegPassword2("");
