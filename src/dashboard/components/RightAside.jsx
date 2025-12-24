@@ -1,11 +1,8 @@
-// src/components/RightAside.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppData } from "../context/AppDataContext";
 import { useAuth } from "../context/AuthContext";
 
-// --- helpers ---
 function hashStr(str) {
-  // hash simple y estable (no cripto) para fallback de id
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -29,7 +26,6 @@ export default function RightAside() {
 
   const [openId, setOpenId] = useState(null);
 
-  // ✅ llave de cache por usuario (cambia al cerrar sesión / cambiar de usuario)
   const cacheKey = useMemo(() => {
     const uid =
       user?.id ||
@@ -40,7 +36,6 @@ export default function RightAside() {
     return `axfiis:rightaside:faqs3:${uid}`;
   }, [user]);
 
-  // ✅ si cierras sesión, borra selección cacheada
   useEffect(() => {
     if (isAuthenticated === false) {
       try {
@@ -53,7 +48,6 @@ export default function RightAside() {
     loadFaqs?.().catch(() => {});
   }, [loadFaqs]);
 
-  // normalizamos FAQs una sola vez por cambio real de faqs
   const cleanedFaqs = useMemo(() => {
     const list = Array.isArray(faqs) ? faqs : [];
     return list
@@ -61,7 +55,6 @@ export default function RightAside() {
         const pregunta = (item?.pregunta || "").toString().trim();
         const respuesta = (item?.respuesta || "").toString();
 
-        // ✅ id estable: preferimos item.id; si no existe, usamos hash por pregunta+idx
         const rawId = item?.id ?? item?.faq_id ?? null;
         const stableId = rawId != null ? String(rawId) : `faq_${hashStr(pregunta)}_${idx}`;
 
@@ -74,7 +67,6 @@ export default function RightAside() {
       .filter((x) => x.pregunta);
   }, [faqs]);
 
-  // ✅ guardamos solo los IDs seleccionados (cache)
   const [selectedIds, setSelectedIds] = useState(() => {
     try {
       const raw = sessionStorage.getItem(cacheKey);
@@ -85,11 +77,9 @@ export default function RightAside() {
     }
   });
 
-  // ✅ cuando llegan las faqs, si no hay selección cacheada, la creamos UNA vez
   useEffect(() => {
     if (!cleanedFaqs.length) return;
 
-    // ya hay cache
     if (Array.isArray(selectedIds) && selectedIds.length > 0) return;
 
     const picked = pickRandomN(cleanedFaqs, 3).map((x) => x.id);
@@ -98,10 +88,9 @@ export default function RightAside() {
     try {
       sessionStorage.setItem(cacheKey, JSON.stringify(picked));
     } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanedFaqs]);
 
-  // ✅ si hay selección pero ya no existen esos ids (cambió el catálogo), re-selecciona
+ 
   useEffect(() => {
     if (!cleanedFaqs.length) return;
     if (!selectedIds?.length) return;

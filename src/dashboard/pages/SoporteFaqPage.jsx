@@ -1,4 +1,3 @@
-// src/pages/SoporteFaqPage.jsx (o donde lo tengas)
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppData } from "../context/AppDataContext";
 
@@ -17,16 +16,12 @@ function escapeHtml(str = "") {
     .replace(/'/g, "&#039;");
 }
 
-/**
- * Resalta coincidencias (case-insensitive) envolviendo con <mark>.
- * Devuelve HTML seguro (escapa texto).
- */
+
 function highlightHtml(text = "", query = "") {
   const raw = (text || "").toString();
   const q = (query || "").toString().trim();
   if (!q) return escapeHtml(raw).replace(/\n/g, "<br/>");
 
-  // escapamos primero, pero para resaltar necesitamos trabajar sobre el raw
   const parts = raw.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"));
 
   const html = parts
@@ -54,7 +49,6 @@ export default function SoporteFaqPage() {
     loadFaqs,
   } = useAppData();
 
-  // cargar con cache del context (solo 1 vez)
   useEffect(() => {
     loadFaqs?.().catch(() => {});
   }, [loadFaqs]);
@@ -87,7 +81,6 @@ export default function SoporteFaqPage() {
     [SUPPORT_PHONE_E164, waText]
   );
 
-  // toast simple
   const [toastMsg, setToastMsg] = useState("");
   const toast = (m) => {
     setToastMsg(m);
@@ -110,12 +103,10 @@ export default function SoporteFaqPage() {
     }
   };
 
-  // buscador
   const [q, setQ] = useState("");
 
-  // acordeón: grupos cerrados por defecto
-  const [openGroups, setOpenGroups] = useState({}); // { [grupo]: boolean }
-  const [openByGroup, setOpenByGroup] = useState({}); // { [grupo]: faqId }
+  const [openGroups, setOpenGroups] = useState({}); 
+  const [openByGroup, setOpenByGroup] = useState({}); 
 
   const toggleGroup = (grupo) => {
     setOpenGroups((prev) => ({ ...(prev || {}), [grupo]: !prev?.[grupo] }));
