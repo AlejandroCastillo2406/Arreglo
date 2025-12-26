@@ -12,16 +12,17 @@ import VistaDemoPdf from './components/VistaDemoPdf.jsx'
 import Contact from './components/Contact.jsx'
 import UsuariosPage from './dashboard/pages/UsuariosPage.jsx'
 import {lazy , Suspense} from "react";
-
+import { AppDataProvider } from './dashboard/context/AppDataContext.jsx';
 const DashboardShell = lazy(() => import('./dashboard/DashboardShell.jsx'));
 
 export default function App() {
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/caracteristicas" element={<Features />} />
-        <Route path="/planes" element={<Plans />} />
+    <AppDataProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/caracteristicas" element={<Features />} />
+          <Route path="/planes" element={<Plans />} />
         <Route path="/seguridad" element={<Security />} />
         <Route path="/recursos" element={<Resources />} />
         <Route path="/verificar-email" element={<VerifyEmailPage />} />
@@ -36,5 +37,6 @@ export default function App() {
       <Route path="/ver-demo" element={<VistaDemoPdf />} />
       
     </Routes>
+    </AppDataProvider>
   )
 }

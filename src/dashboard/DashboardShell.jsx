@@ -3,11 +3,10 @@ import { Route, Routes, Navigate } from "react-router-dom";
 import "../dashboard/styles/main-dashboard.css";
 import Layout from "../dashboard/layout/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { AppDataProvider } from "./context/AppDataContext";
 import ExcedentesSuccess from "./pages/ExcedentesSuccessPage";
 import SoporteFaqPage from "./pages/SoporteFaqPage.jsx";
 import { ROUTE_REGISTRY } from "./utils/routeRegistry.jsx";
-import { useAuth } from "./context/AuthContext"; // OJO: ajusta path real
+import { useAppData } from "../dashboard/context/AppDataContext.jsx";
 
 function NotFoundPage() {
   return (
@@ -23,8 +22,9 @@ function DefaultRedirect() {
 }
 
 export default function DashboardShell() {
-  const { user } = useAuth();
-  const allowed = new Set((user?.pantallas || []).map((s) => String(s).trim().toUpperCase()));
+    const { me } = useAppData();
+    console.log(me)
+  const allowed = new Set((me?.pantallas || []).map((s) => String(s).trim().toUpperCase()));
 
   // arma defs permitidas
   const routeDefs = [];
@@ -34,7 +34,7 @@ export default function DashboardShell() {
   }
 
   return (
-    <AppDataProvider>
+
       <Routes>
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
@@ -64,6 +64,5 @@ export default function DashboardShell() {
         {/* fallback global */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </AppDataProvider>
   );
 }

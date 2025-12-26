@@ -27,14 +27,12 @@ function badgeClass(ok) {
 
 export default function ProfileView() {
   const {
-    // usuario (Bearer)
     me,
     meLoading,
     meError,
     loadMe,
     updateMe,
 
-    // empresa (x-api-key)
     tenantMe,
     tenantMeLoading,
     tenantMeError,

@@ -3,7 +3,6 @@ import React, { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import "../styles/main-dashboard.css";
 import "../styles/conciliationDrawer.css";
-import { useAuth } from "../context/AuthContext";
 import config from "../utils/config";
 
 const { VITE_APP_BACKEND, VITE_DETALLE_COMPRA } = config;
@@ -14,13 +13,23 @@ function joinUrl(base, path) {
   if (!base.endsWith("/") && !path.startsWith("/")) return base + path;
   return base + path;
 }
-
+  const getBearerToken = () =>
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null;
+  const getBearerHeaders = () => {
+    const token = getBearerToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+  const requireBearer = () => {
+    const token = getBearerToken();
+    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+    return token;
+  };
 export default function ExcedentesSuccess() {
   const [searchParams] = useSearchParams();
   const ordenId = searchParams.get("orden_id");
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
 
   const [loading, setLoading] = useState(true);
   const [order, setOrder] = useState(null);
@@ -36,13 +45,12 @@ export default function ExcedentesSuccess() {
       try {
         const base = joinUrl(VITE_APP_BACKEND, VITE_DETALLE_COMPRA);
         const url = `${base}/${encodeURIComponent(ordenId)}`;
-
+        const token = requireBearer()
         const res = await fetch(url, {
           headers: {
             "Content-Type": "application/json",
-            ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-          },
-        });
+            Authorization: `Bearer ${token}`,
+        }});
 
         if (!res.ok) {
           const txt = await res.text().catch(() => "");
@@ -64,7 +72,7 @@ export default function ExcedentesSuccess() {
     return () => {
       alive = false;
     };
-  }, [ordenId, tenant_api_key]);
+  }, [ordenId]);
 
   const isPaid = !!order?.pagado_at;
   const isConciliated = !!order?.conciliado;

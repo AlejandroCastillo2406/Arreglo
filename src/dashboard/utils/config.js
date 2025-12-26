@@ -27,7 +27,8 @@ const config = {
     VITE_RESET_PASSWORD : import.meta.env.VITE_RESET_PASSWORD,
     VITE_RESEND_VERIFICATION : import.meta.env.VITE_RESEND_VERIFICATION,
     VITE_GET_PLANS : import.meta.env.VITE_GET_PLANS,
-    VITE_GET_MY_PLAN : import.meta.env.VITE_GET_MY_PLAN
+    VITE_GET_MY_PLAN : import.meta.env.VITE_GET_MY_PLAN,
+    VITE_ME : import.meta.env.VITE_ME,
 }
 
 export default config;

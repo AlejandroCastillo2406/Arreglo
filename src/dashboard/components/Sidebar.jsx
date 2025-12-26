@@ -1,12 +1,13 @@
 import React, { useMemo } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+import { useAppData } from "../context/AppDataContext";
 import { useAuth } from "../context/AuthContext";
-
 export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const navCls = ({ isActive }) =>
     `ax-nav-item ${isActive ? "ax-nav-item--active" : ""}`.trim();
 
-  const { logout, user } = useAuth();
+  const { logout } = useAuth();
+  const { me: user } = useAppData();
   const navigate = useNavigate();
 
   const allowed = useMemo(() => {

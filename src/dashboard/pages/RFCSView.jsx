@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "../styles/main-dashboard.css";
 import "../styles/rfcgestion.css";
-import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
 import config from "../utils/config";
 import Pagination from "../components/Paginacion";
@@ -10,7 +9,19 @@ import SmartSelect from "../components/SmartSelect";
 import Loader from "../components/Loader";
 import ConfirmModal from "../components/ConfirmModal";
 const { VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT } = config;
-
+  const getBearerToken = () =>
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null;
+  const getBearerHeaders = () => {
+    const token = getBearerToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+  const requireBearer = () => {
+    const token = getBearerToken();
+    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+    return token;
+  };
 function joinUrl(base, path) {
   if (!base) return path;
   if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
@@ -71,8 +82,6 @@ function getGroupsOfRow(row) {
 /** ================== PÁGINA PRINCIPAL ================== */
 
 export default function TusRfcsView({ setTab }) {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
 
   const {
     rfcsByPage,
@@ -91,9 +100,9 @@ export default function TusRfcsView({ setTab }) {
 
   const [page, setPage] = useState(1);
   const [removingRfc, setRemovingRfc] = useState("");
-// --- NUEVO: Modal premium eliminar proveedor ---
-const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, wasActive }
+  // --- NUEVO: Modal premium eliminar proveedor ---
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, wasActive }
 
   // --- ESTADOS PARA MODALES ---
   // 1. Crear nuevo grupo
@@ -219,12 +228,12 @@ const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, 
       // AQUÍ ESTÁ EL CAMBIO: La URL debe terminar en "/grupo" (singular)
       // Basado en tu CURL: http://.../rfcs/ALV081202S79/grupo
       const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
-
+      const token = requireBearer()
       const res = await fetch(url, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+           Authorization: `Bearer ${token}`
         },
         // El body está correcto, enviando el objeto con el array "grupos"
         body: JSON.stringify({ grupos: assignSelection }),
@@ -331,13 +340,12 @@ const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, 
     try {
       // 1. URL Correcta
       const url = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/grupos/eliminar");
-
+      const token = requireBearer()
       const res = await fetch(url, {
         method: "DELETE",
         headers: {
           "Content-Type": "application/json",
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-        },
+        Authorization: `Bearer ${token}` },
         // 2. Body Correcto según el DTO del backend
         body: JSON.stringify({ nombre_grupo: groupName }),
       });
@@ -374,13 +382,12 @@ const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, 
     try {
       const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
       const url = `${base}/${encodeURIComponent(rfc)}/estado`;
-
+      const token = requireBearer()
       const res = await fetch(url, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-        },
+          Authorization: `Bearer ${token}`},
         body: JSON.stringify({ activo }),
       });
 

@@ -31,19 +31,33 @@ function estadoToBadge(estado = "") {
   if (/válido|sentencia favorable|desvirtuado|regularizado/.test(e)) return "ax-badge ax-badge--success";
   return "ax-badge ax-badge--muted";
 }
-
-export default function ConciliacionDrawer({ open, onClose, row, tenantApiKey }) {
+function getBearerToken() {
+  return (
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null
+  );
+}
+export default function ConciliacionDrawer({ open, onClose, row }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [detalle, setDetalle] = useState(null);
+
   async function handleDownload(kind) {
     if (!row?.id) return;
+    const token = getBearerToken();
+    if (!token) {
+      setErr("No hay sesión activa. Inicia sesión de nuevo.");
+      return;
+    }
     const suffix = kind === "pdf" ? "descargar-pdf" : "descargar-csv";
     const path = `${VITE_CONCILIACION_DETALLE}/${row.id}/${suffix}`;
     await downloadEndpoint({
       baseUrl: VITE_APP_BACKEND,
       path,
-      headers: { ...(tenantApiKey ? { "x-api-key": tenantApiKey } : {}) },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
       fallbackName: `conciliacion-${row.id}.${kind}`,
     });
   }
@@ -55,11 +69,13 @@ export default function ConciliacionDrawer({ open, onClose, row, tenantApiKey })
       setLoading(true);
       setErr("");
       try {
+        const token = getBearerToken();
+        if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
         console.log(row)
         const url = joinUrl(VITE_APP_BACKEND, `${VITE_CONCILIACION_DETALLE}/${row.id}`);
         const res = await fetch(url, {
           headers: {
-            ...(tenantApiKey ? { "x-api-key": tenantApiKey } : {}),
+            Authorization: `Bearer ${token}`,
           },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -74,7 +90,7 @@ export default function ConciliacionDrawer({ open, onClose, row, tenantApiKey })
     }
     load();
     return () => { alive = false; };
-  }, [open, row?.id, tenantApiKey]);
+  }, [open, row?.id]);
 
   // KPIs (si hay detalle usa los reales, si no toma los del row como fallback)
   const stats = useMemo(() => {
