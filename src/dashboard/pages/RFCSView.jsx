@@ -8,7 +8,7 @@ import config from "../utils/config";
 import Pagination from "../components/Paginacion";
 import SmartSelect from "../components/SmartSelect";
 import Loader from "../components/Loader";
-
+import ConfirmModal from "../components/ConfirmModal";
 const { VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT } = config;
 
 function joinUrl(base, path) {
@@ -91,6 +91,9 @@ export default function TusRfcsView({ setTab }) {
 
   const [page, setPage] = useState(1);
   const [removingRfc, setRemovingRfc] = useState("");
+// --- NUEVO: Modal premium eliminar proveedor ---
+const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, wasActive }
 
   // --- ESTADOS PARA MODALES ---
   // 1. Crear nuevo grupo
@@ -404,31 +407,35 @@ export default function TusRfcsView({ setTab }) {
     }
   }
 
-  async function deleteProveedor(rfc) {
-    if (
-      !window.confirm(
-        `¿Eliminar el proveedor ${rfc}? Esta acción no se puede deshacer.`
-      )
-    ) {
-      return;
-    }
+  function openDeleteProveedorModal(row) {
+  if (!row?.rfc) return;
+  const wasActive = (row.estado_operativo || "") === "Activo";
+  setDeleteTarget({
+    rfc: row.rfc,
+    razon_social: row.razon_social || "",
+    wasActive,
+  });
+  setIsDeleteModalOpen(true);
+}
 
-    const row = rows.find((r) => r.rfc === rfc);
-    const esActivo = row ? row.estado_operativo === "Activo" : false;
+async function confirmDeleteProveedor() {
+  if (!deleteTarget?.rfc) return;
 
-    setRemovingRfc(rfc);
+  const rfc = deleteTarget.rfc;
+  setRemovingRfc(rfc);
 
-    setTimeout(async () => {
-      try {
-        await deleteProveedorGlobal(rfc, { wasActive: esActivo });
-      } catch (err) {
-        console.error(err);
-        alert("No se pudo eliminar el proveedor.");
-      } finally {
-        setRemovingRfc("");
-      }
-    }, 250);
+  try {
+    await deleteProveedorGlobal(rfc, { wasActive: deleteTarget.wasActive });
+    setIsDeleteModalOpen(false);
+    setDeleteTarget(null);
+  } catch (err) {
+    console.error(err);
+    alert("No se pudo eliminar el proveedor.");
+  } finally {
+    setRemovingRfc("");
   }
+}
+
 
   // ---------- filtros frontend ----------
 
@@ -767,7 +774,7 @@ export default function TusRfcsView({ setTab }) {
                     <td data-label="Acciones">
                       <button
                         className="ax-link rf-danger"
-                        onClick={() => deleteProveedor(row.rfc)}
+                        onClick={() => openDeleteProveedorModal(row)}
                         type="button"
                       >
                         Eliminar
@@ -973,6 +980,38 @@ export default function TusRfcsView({ setTab }) {
       <div className="rf-legal">
         © 2025 Axfiis — Cumple con NOM-151 y tokenización HMAC
       </div>
+      <ConfirmModal
+        open={isDeleteModalOpen}
+        tone="danger"
+        title="Eliminar proveedor"
+        description={
+          <div>
+            <div style={{ marginBottom: 6 }}>
+              Vas a eliminar este proveedor de forma permanente:
+            </div>
+            <div style={{ fontWeight: 800 }}>
+              {deleteTarget?.razon_social ? deleteTarget.razon_social : "—"}
+            </div>
+            <div style={{ fontSize: 12, marginTop: 2, color: "var(--muted)" }}>
+              RFC: <span style={{ fontWeight: 700 }}>{deleteTarget?.rfc}</span>
+            </div>
+            <div style={{ marginTop: 10, fontSize: 12 }}>
+              Esta acción <strong>no se puede deshacer</strong>.
+            </div>
+          </div>
+        }
+        confirmText="Sí, eliminar"
+        cancelText="Cancelar"
+        loading={!!removingRfc}
+        disabled={!deleteTarget?.rfc}
+        onClose={() => {
+          if (removingRfc) return;
+          setIsDeleteModalOpen(false);
+          setDeleteTarget(null);
+        }}
+        onConfirm={confirmDeleteProveedor}
+      />
+
     </>
   );
 }
