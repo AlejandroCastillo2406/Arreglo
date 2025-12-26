@@ -27,6 +27,9 @@ const USERS_PATH = "/api/v1/auth/users";
 const CREATE_USER_PATH = "/api/v1/auth/create-user";
 const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
 
+const FAQS_PATH = "/api/v1/faqs/";
+
+
 
 function friendlyApiError(raw = "") {
   let msg = (raw || "").toString().trim();
@@ -713,6 +716,49 @@ export function AppDataProvider({ children }) {
     [tenant_api_key, myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
   );
 
+  // =========================
+// ✅ FAQS (NUEVO - cache en context)
+// =========================
+const [faqs, setFaqs] = useState([]);
+const [faqsLoading, setFaqsLoading] = useState(false);
+const [faqsError, setFaqsError] = useState("");
+const [faqsLoaded, setFaqsLoaded] = useState(false);
+
+const loadFaqs = useCallback(
+  async ({ force = false } = {}) => {
+    if (faqsLoaded && !force) return faqs;
+
+    try {
+      setFaqsLoading(true);
+      setFaqsError("");
+
+      const url = joinUrl(VITE_APP_BACKEND, FAQS_PATH);
+      const res = await fetch(url, { method: "GET" });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json().catch(() => []);
+      const list = Array.isArray(data) ? data : [];
+
+      setFaqs(list);
+      setFaqsLoaded(true);
+      return list;
+    } catch (e) {
+      setFaqs([]);
+      setFaqsLoaded(false);
+      setFaqsError(friendlyApiError(e?.message || "Error cargando FAQs"));
+      throw e;
+    } finally {
+      setFaqsLoading(false);
+    }
+  },
+  [VITE_APP_BACKEND, faqsLoaded, faqs]
+);
+
+
     // =========================
   // ✅ USUARIOS (NUEVO - cache en context)
   // =========================
@@ -950,6 +996,13 @@ export function AppDataProvider({ children }) {
     createUser,
     updateUser,
     assignGroupsToUser,
+
+    faqs,
+    faqsLoading,
+    faqsError,
+    faqsLoaded,
+    loadFaqs,
+
   };
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

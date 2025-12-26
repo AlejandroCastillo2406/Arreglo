@@ -157,7 +157,14 @@ export default function PlanPage() {
   }, [checkoutLoading]);
 
   const err = plansError || myPlanError || "";
-  const myPlanId = myPlan?.id ?? null;
+ const myPlanId = myPlan?.id ?? null;
+
+// ✅ si el backend manda plan_id (ej: 5 = Free), úsalo como fuente principal
+const myPlanPlanId = myPlan?.plan_id ?? myPlanId;
+
+// ✅ ocultar “Cancelar plan” cuando sea Free (plan_id = 5)
+const isFreePlan = Number(myPlanPlanId) === 5;
+
 
   const sortedPlans = useMemo(() => {
     const arr = Array.isArray(plans) ? [...plans] : [];
@@ -465,14 +472,17 @@ export default function PlanPage() {
                   Ver detalles
                 </button>
 
-                <button
-                  className="pp-btn pp-btn--danger"
-                  type="button"
-                  disabled={!myPlanId || myPlanLoading || checkoutLoading}
-                  onClick={handleCancelPlan}
-                >
-                  Cancelar plan
-                </button>
+               {!isFreePlan && (
+  <button
+    className="pp-btn pp-btn--danger"
+    type="button"
+    disabled={!myPlanPlanId || myPlanLoading || checkoutLoading}
+    onClick={handleCancelPlan}
+  >
+    Cancelar plan
+  </button>
+)}
+
               </div>
             </div>
           </div>
