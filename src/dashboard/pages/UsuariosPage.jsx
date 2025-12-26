@@ -3,10 +3,21 @@ import "../styles/usuarios-page.css";
 import "../styles/rfcgestion.css";
 
 import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck, Trash2 } from "lucide-react";
 import { useAppData } from "../context/AppDataContext";
+import config from "../utils/config";
+import ConfirmModal from "../components/ConfirmModal";
+const { VITE_APP_BACKEND, VITE_AUTH_USERS } = config;
+
 
 // helpers
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
 function formatDate(value) {
   if (value === null) return "Sin acceso aún";
   if (!value) return "—";
@@ -72,6 +83,15 @@ function getGroupsOfUser(user) {
   return [];
 }
 
+function getUserId(u) {
+  return u?.id || u?.user_id || u?._id || null;
+}
+
+const getBearerToken = () =>
+  localStorage.getItem("axfiis_access_token") ||
+  localStorage.getItem("token") ||
+  null;
+
 // ✅ Roles (Label -> ID) para el SELECT y payload
 const ROLE_IDS = {
   ADMIN: "5412add3-0078-45fb-a1cd-5b85fdd9b3e3",
@@ -89,6 +109,17 @@ function userPasswordRules(pw = "") {
     number: /\d/.test(pw),
     special: /[!@#$%^&*(),.?":{}|<>]/.test(pw),
   };
+}
+
+
+function isLimitUsersError(msg = "") {
+  const s = String(msg || "").toLowerCase();
+  return (
+    s.includes("límite de usuarios") ||
+    s.includes("limite de usuarios") ||
+    (s.includes("límite") && s.includes("usuarios")) ||
+    (s.includes("limit") && s.includes("users"))
+  );
 }
 
 function RuleDot({ ok, label }) {
@@ -157,6 +188,13 @@ export default function UsuariosPage() {
   const [newGroupName, setNewGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [createGroupError, setCreateGroupError] = useState("");
+
+  // ✅ ConfirmModal eliminar
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [locallyDeletedIds, setLocallyDeletedIds] = useState([]);
 
   // ✅ carga inicial (usa cache del context; si ya está cargado, no vuelve a pedir)
   useEffect(() => {
@@ -305,9 +343,7 @@ export default function UsuariosPage() {
         rol_id: ROLE_IDS[form.roleKey],
       };
 
-      // ✅ usa context (refresca cache adentro)
       await createUser(payload);
-
       setIsCreateOpen(false);
     } catch (err) {
       setCreateError(
@@ -320,7 +356,8 @@ export default function UsuariosPage() {
 
   const handleUpdateUser = async (ev) => {
     ev?.preventDefault?.();
-    if (!editingUser?.id) {
+    const userId = getUserId(editingUser);
+    if (!userId) {
       setUpdateError("No se encontró el usuario a editar.");
       return;
     }
@@ -336,9 +373,7 @@ export default function UsuariosPage() {
         rol_id: ROLE_IDS[form.roleKey],
       };
 
-      // ✅ usa context (optimista o refresh según tu implementación)
-      await updateUser(editingUser.id, payload);
-
+      await updateUser(userId, payload);
       setIsCreateOpen(false);
     } catch (err) {
       setUpdateError(
@@ -360,7 +395,7 @@ export default function UsuariosPage() {
   const openAssignModal = (u) => {
     const currentGroups = getGroupsOfUser(u);
     setTargetUser({
-      id: u.id,
+      id: getUserId(u),
       name: [u.nombre, u.apellidos].filter(Boolean).join(" ").trim() || "—",
       email: u.email || "—",
     });
@@ -414,9 +449,7 @@ export default function UsuariosPage() {
 
     setSavingAssignment(true);
     try {
-      // ✅ usa context (actualiza cache sin recargar)
       await assignGroupsToUser(targetUser.id, assignSelection);
-
       setIsAssignModalOpen(false);
     } catch (e) {
       console.error(e);
@@ -425,6 +458,82 @@ export default function UsuariosPage() {
       setSavingAssignment(false);
     }
   };
+
+
+  const openDelete = (u) => {
+    const id = getUserId(u);
+    if (!id) return;
+
+    setDeleteError("");
+    setDeleteTarget({
+      id,
+      nombre: (u?.nombre || "").trim() || "—",
+      apellidos: (u?.apellidos || "").trim() || "—",
+      email: (u?.email || "").trim() || "—",
+    });
+    setDeleteOpen(true);
+  };
+
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setDeleteTarget(null);
+    setDeleteError("");
+  };
+
+  const handleConfirmDelete = async () => {
+    const userId = deleteTarget?.id;
+    if (!userId) return;
+
+    const token = getBearerToken();
+    if (!token) {
+      setDeleteError("No hay sesión activa. Inicia sesión para eliminar usuarios.");
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError("");
+
+    
+    setLocallyDeletedIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+
+   try {
+  const baseUsers = joinUrl(VITE_APP_BACKEND, VITE_AUTH_USERS);
+  const url = `${baseUsers}/${encodeURIComponent(userId)}`;
+
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers: {
+      accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error((txt || `HTTP ${res.status}`).toString());
+      }
+
+      setDeleteOpen(false);
+      setDeleteTarget(null);
+
+      // sincroniza cache del context
+      await loadUsers?.({ force: true });
+    } catch (e) {
+      // rollback
+      setLocallyDeletedIds((prev) => prev.filter((x) => x !== userId));
+      setDeleteError((e?.message || "No se pudo eliminar el usuario.").toString());
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const visibleUsers = Array.isArray(users)
+    ? users.filter((u) => {
+        const id = getUserId(u);
+        return id ? !locallyDeletedIds.includes(id) : true;
+      })
+    : users;
 
   return (
     <>
@@ -509,7 +618,7 @@ export default function UsuariosPage() {
                 </tr>
               ) : null}
 
-              {!usersLoading && Array.isArray(users) && users.length === 0 ? (
+              {!usersLoading && Array.isArray(visibleUsers) && visibleUsers.length === 0 ? (
                 <tr>
                   <td colSpan={9} style={{ padding: 16, color: "var(--muted)" }}>
                     Sin usuarios.
@@ -518,8 +627,10 @@ export default function UsuariosPage() {
               ) : null}
 
               {!usersLoading &&
-                Array.isArray(users) &&
-                users.map((u) => {
+                Array.isArray(visibleUsers) &&
+                visibleUsers.map((u) => {
+                  const userId = getUserId(u);
+
                   const nombre = (u?.nombre || "").trim() || "—";
                   const apellidos = (u?.apellidos || "").trim() || "—";
                   const email = (u?.email || "").trim() || "—";
@@ -530,8 +641,10 @@ export default function UsuariosPage() {
                   const estadoText = prettyEstado(u?.estado);
                   const badgeCls = estadoToBadge(u?.estado);
 
+                  const key = userId || u.email;
+
                   return (
-                    <tr key={u.id || u.email}>
+                    <tr key={key}>
                       <td data-label="Nombre">{nombre}</td>
                       <td data-label="Apellidos">{apellidos}</td>
                       <td data-label="Correo">{email}</td>
@@ -543,7 +656,6 @@ export default function UsuariosPage() {
                           <div className="rf-carousel-top">
                             {(() => {
                               const userGroups = getGroupsOfUser(u);
-                              const key = u.id || u.email;
                               const currentIndex = groupIndices[key] || 0;
                               const safeIndex =
                                 currentIndex < userGroups.length ? currentIndex : 0;
@@ -588,18 +700,46 @@ export default function UsuariosPage() {
                         <span className={badgeCls}>{estadoText}</span>
                       </td>
 
-                      <td data-label="Último acceso">
-                        {formatDate(u?.ultimo_acceso)}
-                      </td>
+                      <td data-label="Último acceso">{formatDate(u?.ultimo_acceso)}</td>
 
                       <td data-label="Acción">
-                        <button
-                          className="ax-link"
-                          type="button"
-                          onClick={() => openEditModal(u)}
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 10,
+                            flexWrap: "wrap",
+                            justifyContent: "flex-end",
+                          }}
                         >
-                          Editar
-                        </button>
+                          <button
+                            className="ax-link"
+                            type="button"
+                            onClick={() => openEditModal(u)}
+                            disabled={deleting}
+                          >
+                            Editar
+                          </button>
+
+                          <span style={{ opacity: 0.4 }}>•</span>
+
+                          <button
+                            className="ax-link"
+                            type="button"
+                            onClick={() => openDelete(u)}
+                            disabled={!userId || deleting}
+                            style={{
+                              color: "var(--danger, #d64545)",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                            }}
+                            title="Eliminar usuario"
+                          >
+                            <Trash2 size={16} />
+                            Eliminar
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -657,10 +797,18 @@ export default function UsuariosPage() {
                   </div>
                 ) : null
               ) : createError ? (
-                <div className="ax-error" style={{ marginBottom: 10 }}>
-                  {createError}
-                </div>
-              ) : null}
+  <div
+    className={
+      isLimitUsersError(createError)
+        ? "ax-limit-banner"
+        : "ax-error"
+    }
+    style={{ marginBottom: 10 }}
+  >
+    {createError}
+  </div>
+) : null}
+
 
               <div className="ax-control">
                 <label className="ax-label">Nombre</label>
@@ -676,39 +824,55 @@ export default function UsuariosPage() {
                 ) : null}
               </div>
 
-              {modalMode === "create" ? (
-                <>
-                  <div className="ax-control">
-                    <label className="ax-label">Apellidos</label>
-                    <input
-                      className="ax-input"
-                      placeholder="Ej. Pérez López"
-                      value={form.apellidos}
-                      onChange={(e) => setField("apellidos", e.target.value)}
-                    />
-                    {formErrors.apellidos ? (
-                      <div className="ax-help ax-help--error">
-                        {formErrors.apellidos}
-                      </div>
-                    ) : null}
-                  </div>
+            {modalMode === "create" ? (
+  <>
+    <div className="ax-control">
+      <label className="ax-label">Apellidos</label>
+      <input
+        className="ax-input"
+        placeholder="Ej. Pérez López"
+        value={form.apellidos}
+        onChange={(e) => setField("apellidos", e.target.value)}
+      />
+      {formErrors.apellidos ? (
+        <div className="ax-help ax-help--error">{formErrors.apellidos}</div>
+      ) : null}
+    </div>
+  </>
+) : null}
 
-                  <div className="ax-control">
-                    <label className="ax-label">Correo</label>
-                    <input
-                      className="ax-input"
-                      placeholder="empleado@empresa.com"
-                      value={form.email}
-                      onChange={(e) => setField("email", e.target.value)}
-                    />
-                    {formErrors.email ? (
-                      <div className="ax-help ax-help--error">{formErrors.email}</div>
-                    ) : null}
-                  </div>
-                </>
-              ) : null}
+<div className="ax-control">
+  <label className="ax-label">Teléfono</label>
+  <input
+    className="ax-input"
+    placeholder="+52 555 1234567"
+    value={form.telefono}
+    onChange={(e) => setField("telefono", e.target.value)}
+  />
+  {formErrors.telefono ? (
+    <div className="ax-help ax-help--error">{formErrors.telefono}</div>
+  ) : null}
+</div>
 
-              <div className="ax-control">
+{modalMode === "create" ? (
+  <>
+    <div className="ax-control">
+      <label className="ax-label">Correo</label>
+      <input
+        className="ax-input"
+        placeholder="empleado@empresa.com"
+        value={form.email}
+        onChange={(e) => setField("email", e.target.value)}
+      />
+      {formErrors.email ? (
+        <div className="ax-help ax-help--error">{formErrors.email}</div>
+      ) : null}
+    </div>
+  </>
+) : null}
+
+
+              {/* <div className="ax-control">
                 <label className="ax-label">Teléfono</label>
                 <input
                   className="ax-input"
@@ -719,7 +883,7 @@ export default function UsuariosPage() {
                 {formErrors.telefono ? (
                   <div className="ax-help ax-help--error">{formErrors.telefono}</div>
                 ) : null}
-              </div>
+              </div> */}
 
               {modalMode === "create" ? (
                 <>
@@ -727,9 +891,7 @@ export default function UsuariosPage() {
                     <label className="ax-label">Contraseña</label>
                     <div className="ax-input-wrap">
                       <input
-                        className={`ax-input ${
-                          formErrors.password ? "ax-input--error" : ""
-                        }`}
+                        className={`ax-input ${formErrors.password ? "ax-input--error" : ""}`}
                         type={showPassword ? "text" : "password"}
                         placeholder={`Mín. ${MIN_USER_PASSWORD_LENGTH} caracteres`}
                         value={form.password}
@@ -739,9 +901,7 @@ export default function UsuariosPage() {
                         type="button"
                         className="ax-pass-toggle"
                         onClick={() => setShowPassword((p) => !p)}
-                        aria-label={
-                          showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
-                        }
+                        aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                         title={showPassword ? "Ocultar" : "Mostrar"}
                       >
                         {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -756,9 +916,7 @@ export default function UsuariosPage() {
                     <label className="ax-label">Confirmar contraseña</label>
                     <div className="ax-input-wrap">
                       <input
-                        className={`ax-input ${
-                          formErrors.password2 ? "ax-input--error" : ""
-                        }`}
+                        className={`ax-input ${formErrors.password2 ? "ax-input--error" : ""}`}
                         type={showPassword ? "text" : "password"}
                         placeholder="Repite la contraseña"
                         value={form.password2}
@@ -787,10 +945,7 @@ export default function UsuariosPage() {
                         </div>
 
                         <div className="ax-pw-rules">
-                          <RuleDot
-                            ok={rules.len}
-                            label={`Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres`}
-                          />
+                          <RuleDot ok={rules.len} label={`Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres`} />
                           <RuleDot ok={rules.upper} label="Una mayúscula" />
                           <RuleDot ok={rules.lower} label="Una minúscula" />
                           <RuleDot ok={rules.number} label="Un número" />
@@ -998,6 +1153,49 @@ export default function UsuariosPage() {
           </div>
         </div>
       </div>
+
+      {/* ✅ ConfirmModal eliminar */}
+      <ConfirmModal
+        open={deleteOpen}
+        tone="danger"
+        title="Eliminar usuario"
+        description={
+          <>
+            {deleteError ? (
+              <div className="ax-error" style={{ marginBottom: 10 }}>
+                {deleteError}
+              </div>
+            ) : null}
+            <div style={{ marginTop: 2 }}>
+              Esta acción no se puede deshacer.
+            </div>
+            {deleteTarget ? (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: 12,
+                  borderRadius: 12,
+                  background: "rgba(0,0,0,0.03)",
+                }}
+              >
+                <div style={{ fontWeight: 800, display: "flex", gap: 8, alignItems: "center" }}>
+                  <Trash2 size={16} />
+                  {[deleteTarget.nombre, deleteTarget.apellidos].filter(Boolean).join(" ")}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                  {deleteTarget.email}
+                </div>
+              </div>
+            ) : null}
+          </>
+        }
+        confirmText="Eliminar"
+        cancelText="Cancelar"
+        loading={deleting}
+        disabled={!deleteTarget?.id}
+        onConfirm={handleConfirmDelete}
+        onClose={closeDelete}
+      />
     </>
   );
 }

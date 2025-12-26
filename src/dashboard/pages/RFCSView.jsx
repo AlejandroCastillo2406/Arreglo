@@ -9,7 +9,7 @@ import Pagination from "../components/Paginacion";
 import SmartSelect from "../components/SmartSelect";
 import Loader from "../components/Loader";
 import ConfirmModal from "../components/ConfirmModal";
-const { VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT } = config;
+const { VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT, VITE_ELIMINAR_GRUPO } = config;
 
 function joinUrl(base, path) {
   if (!base) return path;
@@ -330,7 +330,7 @@ const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, 
     setDeletingGroup(groupName);
     try {
       // 1. URL Correcta
-      const url = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/grupos/eliminar");
+const url = joinUrl(VITE_APP_BACKEND, VITE_ELIMINAR_GRUPO);
 
       const res = await fetch(url, {
         method: "DELETE",
