@@ -7,69 +7,102 @@ export const useAuth = () => useContext(AuthCtx);
 
 const { VITE_APP_BACKEND } = config;
 
-// Claves de almacenamiento
 const LS_KEYS = {
   access: "axfiis_access_token",
   refresh: "axfiis_refresh_token",
-  expires: "axfiis_expires_at",   // epoch ms
+  expires: "axfiis_expires_at", // epoch ms
   user: "axfiis_user",
   tenant: "tenant_id",
-  plan_id: "plan_id"
+  plan_id: "plan_id",
 };
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+async function safeText(res) { try { return await res.text(); } catch { return ""; } }
 
 export default function AuthProvider({ children }) {
   const [accessToken, setAccessToken] = useState(() => localStorage.getItem(LS_KEYS.access) || "");
   const [refreshToken, setRefreshToken] = useState(() => localStorage.getItem(LS_KEYS.refresh) || "");
   const [user, setUser] = useState(() => {
     const raw = localStorage.getItem(LS_KEYS.user);
-    return raw ? JSON.parse(raw) : null;
+    try { return raw ? JSON.parse(raw) : null; } catch { return null; }
   });
+
   const [loading, setLoading] = useState(false);
+  const [meLoading, setMeLoading] = useState(false);
 
   const isAuthenticated = !!accessToken;
 
-  // Guarda sesión en LS
   const persistSession = ({ access_token, refresh_token, expires_in, user: u, tenant_id, plan_id }) => {
-    const expiresAt = Date.now() + (Number(expires_in || 0) * 1000);
-    setAccessToken(access_token);
+    // ✅ FIX: si expires_in no viene, NO lo pongas en 0
+    const safeExpiresIn = Number(expires_in);
+    const fallbackSeconds = 55 * 60; // 55 min
+    const seconds = Number.isFinite(safeExpiresIn) && safeExpiresIn > 0 ? safeExpiresIn : fallbackSeconds;
+
+    const expiresAt = Date.now() + seconds * 1000;
+
+    setAccessToken(access_token || "");
     setRefreshToken(refresh_token || "");
+
     if (u) {
-      setUser(u);
+      setUser(u); // ✅ como antes
       localStorage.setItem(LS_KEYS.user, JSON.stringify(u));
     }
-    localStorage.setItem(LS_KEYS.access, access_token);
+
+    if (access_token) localStorage.setItem(LS_KEYS.access, access_token);
     if (refresh_token) localStorage.setItem(LS_KEYS.refresh, refresh_token);
+
     localStorage.setItem(LS_KEYS.expires, String(expiresAt));
-    localStorage.setItem(LS_KEYS.tenant, tenant_id);
-    localStorage.setItem(LS_KEYS.plan_id, plan_id);
+
+    if (tenant_id) localStorage.setItem(LS_KEYS.tenant, tenant_id);
+    if (plan_id) localStorage.setItem(LS_KEYS.plan_id, plan_id);
   };
 
   const clearSession = () => {
     setAccessToken("");
     setRefreshToken("");
     setUser(null);
-    Object.values(LS_KEYS).forEach(k => localStorage.removeItem(k));
+    setMeLoading(false);
+    Object.values(LS_KEYS).forEach((k) => localStorage.removeItem(k));
   };
 
-  // Cargar /auth/me para refrescar datos del usuario (opcional)
-  const fetchMe = async (token = accessToken) => {
-    if (!token) return null;
+  async function fetchMe({ signal, token } = {}) {
+    const t = token || accessToken;
+    const res = await fetch(`${VITE_APP_BACKEND}api/v1/auth/me`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${t}` },
+      signal,
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `No autorizado (HTTP ${res.status})`);
+    }
+    return res.json();
+  }
+
+  // ✅ hidrata /me y mergea dentro de user (sin romper tenant_api_key)
+  const refreshMe = async ({ signal, token } = {}) => {
+    const t = token || accessToken;
+    if (!t) return null;
+
+    setMeLoading(true);
     try {
-      setLoading(true);
-      const res = await fetch(joinUrl(VITE_APP_BACKEND, "/api/v1/auth/me"), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setUser(data);
-      localStorage.setItem(LS_KEYS.user, JSON.stringify(data));
-      return data;
+      const me = await fetchMe({ signal, token: t });
+      const merged = { ...(user || {}), ...(me || {}) };
+
+      setUser(merged);
+      localStorage.setItem(LS_KEYS.user, JSON.stringify(merged));
+      return merged;
     } finally {
-      setLoading(false);
+      setMeLoading(false);
     }
   };
 
-  // Login
   const login = async ({ email, password }) => {
     setLoading(true);
     try {
@@ -78,13 +111,23 @@ export default function AuthProvider({ children }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
+
       if (!res.ok) {
         const msg = await safeText(res);
         throw new Error(msg || `Error de autenticación (${res.status})`);
       }
-      const data = await res.json(); // { user, access_token, refresh_token, token_type, expires_in }
+
+      const data = await res.json(); // { user, access_token, refresh_token, expires_in, ... }
       persistSession(data);
-      // await fetchMe(data.access_token);
+
+      // ✅ IMPORTANTÍSIMO: hidrata pantallas inmediatamente con el token nuevo
+      // (esto evita que /app se quede sin rutas y caiga en 404)
+      try {
+        await refreshMe({ token: data.access_token });
+      } catch {
+        // no rompas login si /me falla; protectedroute lo manejará
+      }
+
       return data;
     } finally {
       setLoading(false);
@@ -93,28 +136,51 @@ export default function AuthProvider({ children }) {
 
   const logout = () => clearSession();
 
+  // ✅ expiración: solo si hay exp válido
   useEffect(() => {
     const exp = Number(localStorage.getItem(LS_KEYS.expires) || 0);
-    if (!exp) return;
+    if (!exp || !Number.isFinite(exp)) return;
+
     const ms = exp - Date.now();
-    if (ms <= 0) return clearSession();
+    if (ms <= 0) {
+      clearSession();
+      return;
+    }
     const t = setTimeout(clearSession, ms);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
-  const value = useMemo(() => ({
-    accessToken, refreshToken, user, isAuthenticated, loading,
-    login, logout, fetchMe,
-  }), [accessToken, refreshToken, user, isAuthenticated, loading]);
+  // ✅ si recargas y tienes token pero user sin pantallas, hidrata
+  useEffect(() => {
+    if (!accessToken) return;
+    const hasScreens = Array.isArray(user?.pantallas) && user.pantallas.length > 0;
+    if (hasScreens) return;
+
+    const ctrl = new AbortController();
+    refreshMe({ signal: ctrl.signal }).catch(() => {
+      // token inválido
+      clearSession();
+    });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
+
+  const value = useMemo(
+    () => ({
+      accessToken,
+      refreshToken,
+      user,
+      isAuthenticated,
+      loading,
+      meLoading,
+      login,
+      logout,
+      fetchMe,
+      refreshMe,
+    }),
+    [accessToken, refreshToken, user, isAuthenticated, loading, meLoading]
+  );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
-
-// Helpers
-function joinUrl(base, path) {
-  if (!base) return path;
-  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
-  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
-  return base + path;
-}
-async function safeText(res) { try { return await res.text(); } catch { return ""; } }

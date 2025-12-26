@@ -34,7 +34,6 @@ export default function App() {
           </Suspense>
         } />
       <Route path="/ver-demo" element={<VistaDemoPdf />} />
-      <Route path="/usuarios" element={<UsuariosPage />} />
       
     </Routes>
   )

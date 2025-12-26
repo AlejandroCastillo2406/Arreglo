@@ -1,18 +1,23 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-
-/** -------------------- Sidebar con menú deslizable -------------------- */
 export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const navCls = ({ isActive }) =>
     `ax-nav-item ${isActive ? "ax-nav-item--active" : ""}`.trim();
-  const { logout } = useAuth();
+
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
 
+  const allowed = useMemo(() => {
+    return new Set((user?.pantallas || []).map((s) => String(s).trim().toUpperCase()));
+  }, [user?.pantallas]);
+
+  const can = (screen) => allowed.has(String(screen).toUpperCase());
+
   const handleLogout = () => {
-    logout();                 // limpia tokens + usuario (AuthContext)
-    setMobileOpen(false);     // cierra el menú si está abierto
+    logout();
+    setMobileOpen(false);
     navigate("/", { replace: true });
   };
 
@@ -20,8 +25,8 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
     <>
       <aside className={`ax-sidebar ${mobileOpen ? "ax-sidebar--open" : ""}`}>
         <div className="ax-brand">
-          <span className="ax-logo" aria-hidden>●</span>
-          <span className="ax-brand-name">Axfiis</span>
+          <NavLink to="/" className="ax-logo" aria-hidden>●</NavLink>
+          <NavLink to="/" className="ax-brand-name">Axfiis</NavLink>
           <button
             className="ax-btn-close ax-hide-desktop"
             onClick={() => setMobileOpen(false)}
@@ -32,15 +37,13 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         </div>
 
         <nav className="ax-nav">
-          <NavLink end to="/app" className={navCls}>Dashboard</NavLink>
-          <NavLink to="/app/conciliaciones" className={navCls}>Conciliaciones</NavLink>
-         {/** <NavLink to="/usuarios" className={navCls}>Usuarios</NavLink> */}
-          <NavLink to="/app/rfcs" className={navCls}>RFCs y gestión</NavLink>
-          {/*<NavLink to="/reportes" className={navCls}>Reportes</NavLink>*/}
-          <NavLink to="/app/mi-perfil" className={navCls}>Mi Perfil</NavLink>
-          <NavLink to="/app/plan" className={navCls}>Plan</NavLink>
-          <NavLink to="/" className={navCls}>Ir a Axfiis</NavLink>
-          <NavLink to="/app/usuarios" className={navCls}>Usuarios</NavLink>
+          {can("DASHBOARD") && <NavLink end to="/app" className={navCls} style={{display:'flex',gap:'10px'}}><span>🏠</span>  Dashboard</NavLink>}
+          {can("CONCILIACION") && <NavLink to="/app/conciliaciones" className={navCls} style={{display:'flex',gap:'10px'}}><span>📊</span>  Conciliaciones</NavLink>}
+          {can("RFC Y GESTION") && <NavLink to="/app/rfcs" className={navCls} style={{display:'flex',gap:'10px'}}><span>📄</span>  RFCs y gestión</NavLink>}
+          {can("REPORTES") && <NavLink to="/app/reportes" className={navCls} style={{display:'flex',gap:'10px'}}><span>📈</span>  Reportes</NavLink>}
+          {can("PERFIL") && <NavLink to="/app/mi-perfil" className={navCls} style={{display:'flex',gap:'10px'}}><span>👤</span>  Mi Perfil</NavLink>}
+          {can("PLAN") && <NavLink to="/app/plan" className={navCls} style={{display:'flex',gap:'10px'}}><span>📝</span>  Plan</NavLink>}
+          {can("USUARIOS") && <NavLink to="/app/usuarios" className={navCls} style={{display:'flex',gap:'10px'}}><span>👥</span>  Usuarios</NavLink>}
         </nav>
 
         <div className="ax-sidebar-footer">
@@ -50,7 +53,6 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         </div>
       </aside>
 
-      {/* Backdrop para cerrar al tocar fuera */}
       {mobileOpen && <div className="ax-backdrop" onClick={() => setMobileOpen(false)} />}
     </>
   );

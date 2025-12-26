@@ -1,62 +1,69 @@
-import {Route, Routes} from "react-router-dom";
+// DashboardShell.jsx
+import { Route, Routes, Navigate } from "react-router-dom";
 import "../dashboard/styles/main-dashboard.css";
-import Layout from '../dashboard/layout/Layout'
-import DashboardPage from "../dashboard/pages/DashboardPage";
-import ConciliacionesPage from "../dashboard/pages/ConciliacionesPage";
-import ConciliacionDetallePage from "../dashboard/pages/ConciliacionDetalle";
-import UsuariosPage from "../dashboard/pages/UsuariosPage";
-import RfcsGestionPage from '../dashboard/pages/RfcsGestionPage'
+import Layout from "../dashboard/layout/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AppDataProvider } from "./context/AppDataContext";
 import ExcedentesSuccess from "./pages/ExcedentesSuccessPage";
-import MiPerfilPage from "./pages/MiPerfilPage";
-import SoporteFaqPage from "./pages/SoporteFaqPage";
-import PlanPage from "./pages/PlanPage";
-export default function DashboardShell() {
-  return (
-    <AppDataProvider>
-      <Routes>
-          <Route element={<ProtectedRoute />}>
-            <Route element={<Layout />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="conciliaciones" element={<ConciliacionesPage />} />
-              <Route path="conciliaciones/:id" element={<ConciliacionDetallePage />} />
-              <Route path="usuarios" element={<UsuariosPage />} />
-              <Route path="rfcs" element={<RfcsGestionPage />} />
-              <Route path="reportes" element={<ReportesPage />} />
-              <Route path="plan" element={<PlanPage />} />
-              <Route path="mi-perfil" element={<MiPerfilPage />} />
-              <Route path="soporte" element={<SoporteFaqPage />} />
-              <Route path="success" element={<ExcedentesSuccess />} />
-              {/* 404 */}
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-        </Route>  
-        </Routes>  
-    </AppDataProvider>
-        
-  );
-}
+import SoporteFaqPage from "./pages/SoporteFaqPage.jsx";
+import { ROUTE_REGISTRY } from "./utils/routeRegistry.jsx";
+import { useAuth } from "./context/AuthContext"; // OJO: ajusta path real
 
-
-
-
-function ReportesPage(){
-  return (
-    <div className="ax-card">
-      <h2 className="ax-card-title">Reportes</h2>
-      <p className="ax-meta">Descarga de reportes y métricas históricas.</p>
-    </div>
-  );
-}
-
-
-
-function NotFoundPage(){
+function NotFoundPage() {
   return (
     <div className="ax-card">
       <h2 className="ax-card-title">Página no encontrada</h2>
       <p className="ax-meta">La ruta solicitada no existe.</p>
     </div>
+  );
+}
+
+function DefaultRedirect() {
+  return <Navigate to="/app" replace />;
+}
+
+export default function DashboardShell() {
+  const { user } = useAuth();
+  const allowed = new Set((user?.pantallas || []).map((s) => String(s).trim().toUpperCase()));
+
+  // arma defs permitidas
+  const routeDefs = [];
+  for (const [screen, defs] of Object.entries(ROUTE_REGISTRY)) {
+    if (!allowed.has(String(screen).toUpperCase())) continue;
+    routeDefs.push(...defs);
+  }
+
+  return (
+    <AppDataProvider>
+      <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<Layout />}>
+            <>
+              {routeDefs.map((r, i) => (
+                <Route
+                  key={r.path || (r.index ? "index" : `r-${i}`)}
+                  index={r.index}
+                  path={r.path}
+                  element={r.element}
+                />
+              ))}
+
+              {/* siempre */}
+              <Route path="success" element={<ExcedentesSuccess />} />
+              <Route
+                path="soporte"
+                element={<SoporteFaqPage />}
+              />
+
+              {/* fallback dentro del layout */}
+              <Route path="*" element={<DefaultRedirect />} />
+            </>
+          </Route>
+        </Route>
+
+        {/* fallback global */}
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </AppDataProvider>
   );
 }

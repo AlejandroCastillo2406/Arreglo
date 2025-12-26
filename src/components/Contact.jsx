@@ -42,7 +42,7 @@ export default function Contact() {
 
     try {
       // Usamos el endpoint AJAX de FormSubmit
-      const res = await fetch("https://formsubmit.co/ajax/contacto@asfiix.com", {
+      const res = await fetch("https://formsubmit.co/ajax/marco.navez@raukeit.com", {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
