@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import config from "../utils/config";
 import { authHeaders } from "../utils/authHeader";
 
@@ -32,21 +33,6 @@ function RuleDot({ ok, label }) {
   );
 }
 
-function EyeBtn({ onClick, pressed, disabled }) {
-  return (
-    <button
-      type="button"
-      className="ax-eye"
-      onClick={onClick}
-      aria-pressed={pressed}
-      disabled={disabled}
-      title={pressed ? "Ocultar" : "Mostrar"}
-    >
-      {pressed ? "Ocultar" : "Mostrar"}
-    </button>
-  );
-}
-
 export default function ChangePasswordModal({ open, onClose, onSuccess }) {
   const [oldPw, setOldPw] = useState("");
   const [newPw, setNewPw] = useState("");
@@ -66,7 +52,6 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
   const new2Ok = newPw2.trim().length > 0;
 
   const match = newOk && new2Ok && newPw === newPw2;
-
   const strong =
     rules.len && rules.upper && rules.lower && rules.number && rules.special;
 
@@ -88,6 +73,7 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
   };
 
   const handleClose = () => {
+    if (busy) return;
     resetLocal();
     onClose?.();
   };
@@ -122,7 +108,6 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
     e.preventDefault();
     setErr("");
     setOkMsg("");
-
     if (!canSubmit) return;
 
     try {
@@ -144,9 +129,7 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
       onSuccess?.();
       setTimeout(() => handleClose(), 700);
     } catch (e2) {
-      setErr(
-        friendlyApiError(e2?.message || "No se pudo cambiar la contraseña.")
-      );
+      setErr(friendlyApiError(e2?.message || "No se pudo cambiar la contraseña."));
     } finally {
       setBusy(false);
     }
@@ -165,36 +148,33 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
               Protege tu cuenta con una contraseña fuerte.
             </div>
           </div>
-          <button
-            className="ax-modal-close"
-            onClick={handleClose}
-            aria-label="Cerrar"
-          >
+          <button className="ax-modal-close" onClick={handleClose} aria-label="Cerrar">
             ✕
           </button>
         </div>
 
-        <div style={{ padding: "16px" }}>
-          {err && (
+        <div style={{ padding: 16 }}>
+          {err ? (
             <div className="ax-alert ax-alert--warn" style={{ marginBottom: 12 }}>
               <div className="ax-alert-content">
                 <div className="ax-alert-title">No se pudo actualizar</div>
                 <div className="ax-alert-sub">{err}</div>
               </div>
             </div>
-          )}
-          {okMsg && (
+          ) : null}
+
+          {okMsg ? (
             <div className="ax-alert" style={{ marginBottom: 12 }}>
               <div className="ax-alert-content">
                 <div className="ax-alert-title">Listo</div>
                 <div className="ax-alert-sub">{okMsg}</div>
               </div>
             </div>
-          )}
+          ) : null}
 
           <form onSubmit={handleSubmit}>
             <div className="ax-form-grid">
-              <div className="ax-field">
+              <div className="ax-control">
                 <label className="ax-label">Contraseña actual</label>
                 <div className="ax-input-wrap">
                   <input
@@ -204,16 +184,22 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
                     onChange={(e) => setOldPw(e.target.value)}
                     placeholder="••••••••"
                     autoFocus
-                  />
-                  <EyeBtn
-                    onClick={() => setShowOld((v) => !v)}
-                    pressed={showOld}
                     disabled={busy}
                   />
+                  <button
+                    type="button"
+                    className="ax-pass-toggle"
+                    onClick={() => setShowOld((v) => !v)}
+                    aria-label={showOld ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    title={showOld ? "Ocultar" : "Mostrar"}
+                    disabled={busy}
+                  >
+                    {showOld ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
 
-              <div className="ax-field">
+              <div className="ax-control">
                 <label className="ax-label">Nueva contraseña</label>
                 <div className="ax-input-wrap">
                   <input
@@ -222,16 +208,22 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
                     value={newPw}
                     onChange={(e) => setNewPw(e.target.value)}
                     placeholder="••••••••"
-                  />
-                  <EyeBtn
-                    onClick={() => setShowNew((v) => !v)}
-                    pressed={showNew}
                     disabled={busy}
                   />
+                  <button
+                    type="button"
+                    className="ax-pass-toggle"
+                    onClick={() => setShowNew((v) => !v)}
+                    aria-label={showNew ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    title={showNew ? "Ocultar" : "Mostrar"}
+                    disabled={busy}
+                  >
+                    {showNew ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
 
-              <div className="ax-field">
+              <div className="ax-control">
                 <label className="ax-label">Repetir nueva contraseña</label>
                 <div className="ax-input-wrap">
                   <input
@@ -240,23 +232,33 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
                     value={newPw2}
                     onChange={(e) => setNewPw2(e.target.value)}
                     placeholder="••••••••"
-                  />
-                  <EyeBtn
-                    onClick={() => setShowNew2((v) => !v)}
-                    pressed={showNew2}
                     disabled={busy}
                   />
+                  <button
+                    type="button"
+                    className="ax-pass-toggle"
+                    onClick={() => setShowNew2((v) => !v)}
+                    aria-label={showNew2 ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    title={showNew2 ? "Ocultar" : "Mostrar"}
+                    disabled={busy}
+                  >
+                    {showNew2 ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
             </div>
 
-            <div className="ax-pw-box">
-              <div className="ax-pw-title">Requisitos</div>
+           
+            <div className="ax-pw-box" style={{ marginTop: 12 }}>
+              <div className="ax-pw-title">
+                <span className="ax-pw-title-ic">
+                  <ShieldCheck size={16} />
+                </span>
+                Requisitos de contraseña
+              </div>
+
               <div className="ax-pw-rules">
-                <RuleDot
-                  ok={rules.len}
-                  label={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
-                />
+                <RuleDot ok={rules.len} label={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`} />
                 <RuleDot ok={rules.upper} label="Una mayúscula" />
                 <RuleDot ok={rules.lower} label="Una minúscula" />
                 <RuleDot ok={rules.number} label="Un número" />
@@ -266,10 +268,7 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
               </div>
             </div>
 
-            <div
-              className="ax-actions"
-              style={{ justifyContent: "flex-end", marginTop: 14 }}
-            >
+            <div className="ax-actions" style={{ justifyContent: "flex-end", marginTop: 14 }}>
               <button
                 type="button"
                 className="ax-btn ax-btn--ghost"
@@ -279,11 +278,7 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
               >
                 Cancelar
               </button>
-              <button
-                type="submit"
-                className="ax-btn ax-btn--primary"
-                disabled={!canSubmit}
-              >
+              <button type="submit" className="ax-btn ax-btn--primary" disabled={!canSubmit}>
                 {busy ? "Guardando…" : "Actualizar"}
               </button>
             </div>
@@ -291,55 +286,61 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
         </div>
       </div>
 
+      
       <style>{`
-        .ax-input{
-          width:100%;
-          border:1px solid var(--panel-border);
-          border-radius:12px;
-          padding:10px 44px 10px 12px;
-          outline:none;
-          background:#fff;
-        }
-        .ax-input:focus{
-          border-color: rgba(164,209,101,.9);
-          box-shadow: 0 0 0 4px rgba(164,209,101,.18);
-        }
-        .ax-form-grid{ display:grid; gap:10px; }
-        .ax-field{ display:grid; gap:6px; }
-
+        /* Input con botón ojo (igual que UsuariosPage) */
         .ax-input-wrap{
           position: relative;
-          display:flex;
-          align-items:center;
+          width: 100%;
+          display: block;
         }
-        .ax-eye{
+        .ax-input-wrap .ax-input{
+          width: 100%;
+          padding-right: 44px; /* espacio para el ojo */
+          box-sizing: border-box;
+        }
+        .ax-pass-toggle{
           position:absolute;
           right:10px;
-          height:30px;
-          width:50px;
-          border:none;
-          background: transparent;
-          cursor:pointer;
-          border-radius:10px;
+          top:50%;
+          transform: translateY(-50%);
+          border:0;
+          background:transparent;
+          padding:6px;
           display:grid;
           place-items:center;
-          opacity:.85;
+          cursor:pointer;
+          z-index:2;
+          color:#6b7280;
         }
-        .ax-eye:hover{ opacity:1; background: rgba(31,41,55,.06); }
-        .ax-eye:disabled{ opacity:.5; cursor:not-allowed; }
+        .ax-pass-toggle:hover{ color:#111827; }
+        .ax-pass-toggle:disabled{ opacity:.55; cursor:not-allowed; }
 
+        /* Requisitos (igual que UsuariosPage) */
         .ax-pw-box{
-          margin-top:12px;
-          border:1px solid var(--panel-border);
-          background: linear-gradient(180deg, rgba(164,209,101,.10), rgba(255,255,255,.85));
+          border:1px solid rgba(34,197,94,.28);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
           border-radius:16px;
           padding:12px;
         }
         .ax-pw-title{
-          font-weight:800;
+          display:flex;
+          align-items:center;
+          gap:8px;
+          font-weight:900;
           font-size:13px;
           margin-bottom:8px;
-          color: var(--text);
+          color:#111827;
+        }
+        .ax-pw-title-ic{
+          width:26px; height:26px;
+          border-radius:10px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.25);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+          font-weight:900;
         }
         .ax-pw-rules{
           display:grid;
@@ -349,23 +350,24 @@ export default function ChangePasswordModal({ open, onClose, onSuccess }) {
         .ax-pw-rule{ display:flex; align-items:center; gap:10px; }
         .ax-pw-dot{
           width:12px; height:12px; border-radius:999px;
-          background: #e5e7eb;
+          background:#e5e7eb;
           box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
           transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
         }
         .ax-pw-dot.is-ok{
-          background: var(--success);
-          box-shadow: 0 10px 24px rgba(23,178,106,.25);
+          background: #22c55e;
+          box-shadow: 0 10px 24px rgba(34,197,94,.22);
           transform: scale(1.08);
         }
         .ax-pw-text{
           font-size:12px;
-          color: var(--muted);
+          color:#6b7280;
           transition: color .18s ease;
+          font-weight:650;
         }
         .ax-pw-text.is-ok{
-          color: #14532d;
-          font-weight:700;
+          color:#14532d;
+          font-weight:900;
         }
         @media (max-width:520px){
           .ax-pw-rules{ grid-template-columns: 1fr; }
