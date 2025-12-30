@@ -1,6 +1,7 @@
 // src/pages/UsuariosPage.jsx
 import "../styles/usuarios-page.css";
 import "../styles/rfcgestion.css";
+import Loader from "../components/Loader";
 
 import React, { useEffect, useState } from "react";
 import { Eye, EyeOff, ShieldCheck, Trash2 } from "lucide-react";
@@ -188,6 +189,8 @@ export default function UsuariosPage() {
   const [newGroupName, setNewGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [createGroupError, setCreateGroupError] = useState("");
+
+  const isInitialLoading = usersLoading && (!users || users.length === 0);
 
   // ✅ ConfirmModal eliminar
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -537,8 +540,10 @@ export default function UsuariosPage() {
 
   return (
     <>
+      {isInitialLoading && <Loader text="Cargando usuarios..." />}
       {/* Header */}
       <div className="ax-card ax-card--row ax-card--flush">
+        
         <div>
           <h2 className="ax-page-title">Usuarios y accesos</h2>
           <p className="ax-subtitle">

@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import "../styles/main-dashboard.css";
 import Pagination from "../components/Paginacion";
-import { useAuth } from "../context/AuthContext";
 import RFCHistoricoModal from "../components/RFCHistoricoModal";
 import ExcedentesModal from "../components/ExcedentesModal";
 import { useAppData } from "../context/AppDataContext";
@@ -24,8 +23,6 @@ function statusToBadge(status = "") {
 }
 
 export default function DashboardPage() {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
 
   const {
     stats,
@@ -50,14 +47,12 @@ export default function DashboardPage() {
 
   // Cargar stats 1 vez (o desde caché)
   useEffect(() => {
-    if (!tenant_api_key) return;
     loadStats().catch(() => {});
-  }, [loadStats, tenant_api_key]);
+  }, [loadStats]);
 
   useEffect(() => {
-  if (!tenant_api_key) return;
   loadTenantMe().catch(() => {});
-}, [loadTenantMe, tenant_api_key]);
+}, [loadTenantMe]);
 
 const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
@@ -65,9 +60,8 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
   // Cargar alertas para la página actual (usa cache en contexto)
   useEffect(() => {
-    if (!tenant_api_key) return;
     loadAlertas({ page }).catch(() => {});
-  }, [loadAlertas, page, tenant_api_key]);
+  }, [loadAlertas, page]);
 
   const currentPageData = alertasByPage[page] || {
     proveedores: [],
@@ -152,7 +146,6 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
   // Botón: fuerza recarga de stats + alertas (ignora cache)
   const handleRefreshAll = async () => {
-    if (!tenant_api_key) return;
     try {
       await Promise.all([
         loadStats({ force: true }),

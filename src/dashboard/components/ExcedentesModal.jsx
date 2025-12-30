@@ -1,8 +1,7 @@
 // src/components/ExcedentesModal.jsx
 import React, { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../context/AuthContext";
 import config from "../utils/config";
-import "../styles/conciliationDrawer.css"; // o el que ya usas
+import "../styles/conciliationDrawer.css";
 
 const {
   VITE_APP_BACKEND,
@@ -17,10 +16,15 @@ function joinUrl(base, path) {
   return base + path;
 }
 
-export default function ExcedentesModal({ open, onClose }) {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
+function getBearerToken() {
+  return (
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null
+  );
+}
 
+export default function ExcedentesModal({ open, onClose }) {
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState([]);
   const [precioUnitario, setPrecioUnitario] = useState(0);
@@ -42,20 +46,33 @@ export default function ExcedentesModal({ open, onClose }) {
       setSelected(new Set());
 
       try {
+        const token = getBearerToken();
+        if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+
         const url = joinUrl(VITE_APP_BACKEND, VITE_VER_EXCEDENTES);
         const res = await fetch(url, {
           headers: {
-            ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+            Authorization: `Bearer ${token}`,
           },
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status} ${txt || ""}`);
+        }
+
         const data = await res.json();
         if (!alive) return;
+
         const excedentes = Array.isArray(data?.excedentes) ? data.excedentes : [];
         setItems(excedentes);
         setTotalDisponibles(data?.total_disponibles ?? excedentes.length);
         setPrecioUnitario(data?.precio_unitario ?? 0);
-        setTotalSiTodos(data?.precioUnitario ? data.precio_unitario * excedentes.length : null);
+
+        // OJO: aquí tenías un typo (data?.precioUnitario). Lo corregí.
+        setTotalSiTodos(
+          (data?.precio_unitario ?? 0) * (excedentes.length || 0)
+        );
 
         const s = new Set(excedentes.filter((e) => !e.pagado).map((e) => e.rfc));
         setSelected(s);
@@ -71,12 +88,9 @@ export default function ExcedentesModal({ open, onClose }) {
     return () => {
       alive = false;
     };
-  }, [open, tenant_api_key]);
+  }, [open]);
 
-  const unpaidItems = useMemo(
-    () => items.filter((i) => !i.pagado),
-    [items]
-  );
+  const unpaidItems = useMemo(() => items.filter((i) => !i.pagado), [items]);
 
   const selectedCount = useMemo(
     () => unpaidItems.filter((i) => selected.has(i.rfc)).length,
@@ -100,67 +114,65 @@ export default function ExcedentesModal({ open, onClose }) {
   function toggleAll() {
     const allUnpaidRfcs = unpaidItems.map((i) => i.rfc);
     const allSelected = allUnpaidRfcs.every((r) => selected.has(r));
-    if (allSelected) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(allUnpaidRfcs));
-    }
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(allUnpaidRfcs));
   }
 
   async function handlePagar() {
-  if (!selectedCount) {
-    setMsg("No hay RFCs seleccionados para pagar.");
-    return;
-  }
-
-  try {
-    setCreating(true);
-    setMsg("");
-    setErr("");
-
-    const rfcs = unpaidItems
-      .filter((i) => selected.has(i.rfc))
-      .map((i) => i.rfc);
-
-    const url = joinUrl(VITE_APP_BACKEND, VITE_CREAR_ORDEN_EXCEDENTES);
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-      },
-      body: JSON.stringify({ rfcs }),
-    });
-
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(`HTTP ${res.status} ${txt || ""}`);
-    }
-
-    const data = await res.json();
-    const checkoutUrl = data?.stripe_checkout_url;
-
-    if (checkoutUrl) {
-      window.location.href = checkoutUrl;
+    if (!selectedCount) {
+      setMsg("No hay RFCs seleccionados para pagar.");
       return;
     }
 
-    // Si por alguna razón no viene la URL
-    setMsg(
-      "La orden se creó correctamente, pero no se recibió la URL de Stripe (stripe_checkout_url)."
-    );
-  } catch (e) {
-    setErr(e.message || "Error al crear la orden de pago.");
-  } finally {
-    setCreating(false);
-  }
-}
+    try {
+      setCreating(true);
+      setMsg("");
+      setErr("");
 
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+
+      const rfcs = unpaidItems
+        .filter((i) => selected.has(i.rfc))
+        .map((i) => i.rfc);
+
+      const url = joinUrl(VITE_APP_BACKEND, VITE_CREAR_ORDEN_EXCEDENTES);
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ rfcs }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      const data = await res.json();
+      const checkoutUrl = data?.stripe_checkout_url;
+
+      if (checkoutUrl) {
+        window.location.href = checkoutUrl;
+        return;
+      }
+
+      setMsg(
+        "La orden se creó correctamente, pero no se recibió la URL de Stripe (stripe_checkout_url)."
+      );
+    } catch (e) {
+      setErr(e.message || "Error al crear la orden de pago.");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   if (!open) return null;
 
   return (
-    <div className="ax-exc-backdrop" >
+    <div className="ax-exc-backdrop">
       <div className="ax-exc-modal">
         <div className="ax-exc-head">
           <div>
@@ -169,11 +181,7 @@ export default function ExcedentesModal({ open, onClose }) {
               RFCs que exceden tu plan actual y pueden pagarse de forma adicional.
             </div>
           </div>
-          <button
-            className="ax-drawer-close"
-            onClick={onClose}
-            aria-label="Cerrar"
-          >
+          <button className="ax-drawer-close" onClick={onClose} aria-label="Cerrar">
             ✕
           </button>
         </div>
@@ -208,7 +216,7 @@ export default function ExcedentesModal({ open, onClose }) {
             </button>
           </div>
 
-          <div className="ax-table-wrap" style={{maxHeight: 250, overflowY: "scroll"}}>
+          <div className="ax-table-wrap" style={{ maxHeight: 250, overflowY: "scroll" }}>
             <table className="ax-table ax-table--compact">
               <thead>
                 <tr>
@@ -224,13 +232,15 @@ export default function ExcedentesModal({ open, onClose }) {
                     <td colSpan={5}>Cargando excedentes…</td>
                   </tr>
                 )}
+
                 {!loading && items.length === 0 && (
                   <tr>
                     <td colSpan={5}>No hay excedentes disponibles.</td>
                   </tr>
                 )}
+
                 {!loading &&
-                  items.map((item, idx) => {
+                  items.map((item) => {
                     const isSelected = selected.has(item.rfc);
                     return (
                       <tr key={item.rfc}>
@@ -238,13 +248,9 @@ export default function ExcedentesModal({ open, onClose }) {
                         <td>{item.orden}</td>
                         <td>
                           {item.pagado ? (
-                            <span className="ax-badge ax-badge--success">
-                              Pagado
-                            </span>
+                            <span className="ax-badge ax-badge--success">Pagado</span>
                           ) : (
-                            <span className="ax-badge ax-badge--warn">
-                              Pendiente
-                            </span>
+                            <span className="ax-badge ax-badge--warn">Pendiente</span>
                           )}
                         </td>
                         <td>
@@ -270,9 +276,9 @@ export default function ExcedentesModal({ open, onClose }) {
               <strong>{unpaidItems.length}</strong> excedentes no pagados.
             </div>
             <div className="ax-meta">
-              Total a pagar:{" "}
-              <strong>${totalPagar.toLocaleString()}</strong>
+              Total a pagar: <strong>${totalPagar.toLocaleString()}</strong>
             </div>
+
             {err && (
               <div className="ax-error" style={{ marginTop: 4 }}>
                 {err}
@@ -284,13 +290,19 @@ export default function ExcedentesModal({ open, onClose }) {
               </div>
             )}
           </div>
-          <div className="ax-exc-actions" style={{marginTop:0}}>
-            <button className="ax-btn ax-btn--ghost ax-btn--concil ax-btn-dr" onClick={onClose}>
+
+          <div className="ax-exc-actions" style={{ marginTop: 0 }}>
+            <button
+              className="ax-btn ax-btn--ghost ax-btn--concil ax-btn-dr"
+              onClick={onClose}
+              disabled={creating}
+            >
               Cancelar
             </button>
             <button
               className="ax-btn ax-btn--primary ax-btn-concil"
               onClick={handlePagar}
+              disabled={!selectedCount || creating}
             >
               {creating ? "Creando orden…" : "Pagar seleccionados"}
             </button>
@@ -300,4 +312,3 @@ export default function ExcedentesModal({ open, onClose }) {
     </div>
   );
 }
-              {/*disabled={!selectedCount || creating}*/}

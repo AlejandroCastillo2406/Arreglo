@@ -41,14 +41,17 @@ const msToHuman = (ms) => {
   const rem = Math.round(s % 60);
   return `${m}m ${rem}s`;
 };
-
+function getBearerToken() {
+  return (
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null
+  );
+}
 export default function ConciliacionDetallePage() {
+  const token = getBearerToken();
   const { id } = useParams();
   const { state } = useLocation(); // { estado, fecha, tipo, version } desde el drawer
-  const { user } = useAuth();
-  //extraer tenant_id del localstorage
-  const tenant_id = localStorage.getItem("tenant_id") || null;
-  const tenant_api_key = user?.tenant_api_key || null;
 
   const [detalle, setDetalle] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -68,10 +71,13 @@ export default function ConciliacionDetallePage() {
     if (!id) return;
     const suffix = kind === "pdf" ? "descargar-pdf" : "descargar-csv";
     const path = `${VITE_CONCILIACION_DETALLE}/${id}/${suffix}`;
+    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.")
     await downloadEndpoint({
       baseUrl: VITE_APP_BACKEND,
       path,
-      headers: { ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}) },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
       fallbackName: `conciliacion-${id}.${kind}`,
     });
   }
@@ -89,13 +95,14 @@ export default function ConciliacionDetallePage() {
       setLoading(true);
       setErr("");
       try {
+        if (!token ) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
         const url = joinUrl(
           VITE_APP_BACKEND,
           `${VITE_CONCILIACION_DETALLE}/${encodeURIComponent(id)}`
         );
         const res = await fetch(url, {
           headers: {
-            ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
+            Authorization: `Bearer ${token}`,
           },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -112,7 +119,7 @@ export default function ConciliacionDetallePage() {
     return () => {
       alive = false;
     };
-  }, [id, tenant_api_key]);
+  }, [id]);
 
   // KPIs desde el detalle
   const stats = useMemo(() => {
@@ -139,18 +146,18 @@ export default function ConciliacionDetallePage() {
   // ---------- LÓGICA NOTIFICAR CORREOS ----------
 
   async function loadCorreos() {
-    if (!tenant_api_key) return;
     try {
       setCorreosLoading(true);
       setCorreosError("");
       setSendMsg("");
+      if(!token) throw new Error("")
 
       const base = joinUrl(VITE_APP_BACKEND, VITE_GET_CORREO);
       const res = await fetch(base, {
         headers: {
-          "Content-Type": "application/json",
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-        },
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
       });
 
       if (!res.ok) {
@@ -197,7 +204,6 @@ export default function ConciliacionDetallePage() {
   }
 
   async function handleEnviarCorreos() {
-    if (!tenant_api_key) return;
     if (!id) return;
     if (!selectedCorreos.length) return;
 
@@ -205,14 +211,16 @@ export default function ConciliacionDetallePage() {
       setSending(true);
       setSendMsg("");
       setCorreosError("");
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
 
       const base = joinUrl(VITE_APP_BACKEND, VITE_SEND_CONCILIACION);
       const res = await fetch(base, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}),
-        },
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         body: JSON.stringify({
           historial_id: id,
           correos: selectedCorreos,
@@ -241,10 +249,7 @@ export default function ConciliacionDetallePage() {
     }
   }
 async function handleResendVerification(email) {
-  if (!tenant_id) {
-    setCorreosError("No se encontró tenant_id en sesión. Vuelve a iniciar sesión o revisa /me.");
-    return;
-  }
+
   if (!email) return;
 
   try {
@@ -253,18 +258,17 @@ async function handleResendVerification(email) {
     setSendMsg("");
 
     const qs = new URLSearchParams({
-      tenant_id: String(tenant_id),
       email: String(email),
     }).toString();
 
     const url = joinUrl(VITE_APP_BACKEND, `${VITE_RESEND_VERIFICATION}?${qs}`);
+        if (!token ) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
 
     const res = await fetch(url, {
       method: "POST",
       headers: {
-        Accept: "application/json",
-        // NO Content-Type, porque NO estás mandando JSON
-        // ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}), // solo si tu backend lo requiere aquí
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
       },
       body: "", // body vacío como Swagger
     });

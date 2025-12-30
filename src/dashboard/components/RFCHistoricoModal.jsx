@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import config from "../utils/config";
-import { useAuth } from "../context/AuthContext";
 
 const { VITE_APP_BACKEND, VITE_HISTORICO_RFC } = config;
 
@@ -18,10 +17,14 @@ function estadoToBadge(estado = "") {
   if (/no disponible/.test(e)) return "ax-badge ax-badge--muted";
   return "ax-badge ax-badge--muted";
 }
-
+function getBearerToken() {
+  return (
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null
+  );
+}
 export default function RFCHistoricoModal({ open, rfc, onClose }) {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
 
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
@@ -34,10 +37,16 @@ export default function RFCHistoricoModal({ open, rfc, onClose }) {
       setLoading(true);
       setErr("");
       try {
+        const token = getBearerToken();
+        if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+
         const url = joinUrl(VITE_APP_BACKEND, `${VITE_HISTORICO_RFC}/${encodeURIComponent(rfc)}`);
         const res = await fetch(url, {
-          headers: { ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}) },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         });
+
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!alive) return;
@@ -53,7 +62,7 @@ export default function RFCHistoricoModal({ open, rfc, onClose }) {
     }
     load();
     return () => { alive = false; };
-  }, [open, rfc, tenant_api_key]);
+  }, [open, rfc]);
 
   const normalized = useMemo(() => {
     // Normalizamos al esquema de la tabla del modal:

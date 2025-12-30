@@ -1,7 +1,6 @@
 // src/context/AppDataContext.jsx
 import React, { createContext, useContext, useCallback, useState, useEffect } from "react";
 import config from "../utils/config";
-import { useAuth } from "../context/AuthContext";
 
 const {
   VITE_APP_BACKEND,
@@ -16,8 +15,6 @@ const {
   VITE_LISTAR_GRUPOS,
   VITE_CREAR_GRUPO,
   VITE_PROVEEDORES_EDIT,
-
-  // ✅ PLANES (nuevo)
   VITE_GET_PLANS,
   VITE_GET_MY_PLAN,
 } = config;
@@ -62,8 +59,6 @@ const AppDataContext = createContext(null);
 export const useAppData = () => useContext(AppDataContext);
 
 export function AppDataProvider({ children }) {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key || null;
 
   // ---------- ME (usuario) ----------
   const [me, setMe] = useState(null);
@@ -74,7 +69,15 @@ export function AppDataProvider({ children }) {
     localStorage.getItem("axfiis_access_token") ||
     localStorage.getItem("token") ||
     null;
-
+  const getBearerHeaders = () => {
+    const token = getBearerToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+  const requireBearer = () => {
+    const token = getBearerToken();
+    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+    return token;
+  };
   const loadMe = useCallback(
     async ({ force = false } = {}) => {
       const token = getBearerToken();
@@ -108,6 +111,17 @@ export function AppDataProvider({ children }) {
     },
     [VITE_APP_BACKEND, me]
   );
+
+  // Cargar /me automáticamente cuando haya token (una vez)
+useEffect(() => {
+  const token = getBearerToken();
+  if (!token) {
+    setMe(null);
+    return;
+  }
+  loadMe({}).catch(() => {});
+}, [loadMe]);
+
 
   const updateMe = useCallback(
     async ({ nombre, apellidos, telefono } = {}) => {
@@ -165,15 +179,18 @@ export function AppDataProvider({ children }) {
 
   const loadTenantMe = useCallback(
     async ({ force = false } = {}) => {
-      if (!tenant_api_key) return;
       if (tenantMe && !force) return tenantMe;
 
       try {
         setTenantMeLoading(true);
         setTenantMeError("");
-
+        const token = requireBearer()
         const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
-        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
         if (!res.ok) {
           const txt = await res.text().catch(() => "");
           throw new Error(txt || `HTTP ${res.status}`);
@@ -191,12 +208,11 @@ export function AppDataProvider({ children }) {
         setTenantMeLoading(false);
       }
     },
-    [tenant_api_key, tenantMe]
+    [ tenantMe]
   );
 
   const updateTenantMe = useCallback(
     async ({ nombre_comercial, razon_social } = {}) => {
-      if (!tenant_api_key) return;
 
       const body = {
         nombre_comercial: (nombre_comercial || "").trim(),
@@ -206,13 +222,13 @@ export function AppDataProvider({ children }) {
       try {
         setTenantMeLoading(true);
         setTenantMeError("");
-
+        const token = requireBearer()
         const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
         const res = await fetch(url, {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
-            "x-api-key": tenant_api_key,
+            Authorization: `Bearer ${token}` 
           },
           body: JSON.stringify(body),
         });
@@ -234,7 +250,7 @@ export function AppDataProvider({ children }) {
         setTenantMeLoading(false);
       }
     },
-    [tenant_api_key, loadTenantMe]
+    [loadTenantMe]
   );
 
   /** ---------- STATS ---------- */
@@ -243,33 +259,46 @@ export function AppDataProvider({ children }) {
   const [statsError, setStatsError] = useState("");
 
   const loadStats = useCallback(
-    async ({ force = false } = {}) => {
-      if (!tenant_api_key) return;
-      if (stats && !force) return;
+  async ({ force = false } = {}) => {
+    const token = requireBearer();
+    if (stats && !force) return stats;
 
-      try {
-        setStatsLoading(true);
-        setStatsError("");
-        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
-        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    try {
+      setStatsLoading(true);
+      setStatsError("");
 
-        setStats({
-          total_rfcs: data?.total_rfcs ?? 0,
-          limite_rfcs: data?.limite_rfcs ?? 0,
-          alertas: data?.alertas ?? 0,
-          porcentaje_uso: data?.porcentaje_uso ?? 0,
-          fecha_ultima_conciliacion: data?.ultima_conciliacion_fecha || "No hay fecha disponible",
-        });
-      } catch (e) {
-        setStatsError(e.message || "Error al cargar estadísticas");
-      } finally {
-        setStatsLoading(false);
+      const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
       }
-    },
-    [tenant_api_key, stats]
-  );
+
+      const data = await res.json();
+
+      setStats({
+        total_rfcs: data?.total_rfcs ?? 0,
+        limite_rfcs: data?.limite_rfcs ?? 0,
+        alertas: data?.alertas ?? 0,
+        porcentaje_uso: data?.porcentaje_uso ?? 0,
+        fecha_ultima_conciliacion:
+          data?.ultima_conciliacion_fecha || "No hay fecha disponible",
+      });
+
+      return data;
+    } catch (e) {
+      setStatsError(friendlyApiError(e?.message || "Error al cargar estadísticas"));
+      throw e;
+    } finally {
+      setStatsLoading(false);
+    }
+  },
+  [stats, VITE_APP_BACKEND, VITE_TENANT_STATS]
+);
+
 
   /** ---------- ALERTAS (proveedores) ---------- */
   const [alertasByPage, setAlertasByPage] = useState({});
@@ -277,34 +306,45 @@ export function AppDataProvider({ children }) {
   const [alertasError, setAlertasError] = useState("");
 
   const loadAlertas = useCallback(
-    async ({ page = 1, force = false } = {}) => {
-      if (!tenant_api_key) return;
-      if (alertasByPage[page] && !force) return;
+  async ({ page = 1, force = false } = {}) => {
+    const token = requireBearer();
+    if (alertasByPage[page] && !force) return alertasByPage[page];
 
-      try {
-        setAlertasLoading(true);
-        setAlertasError("");
-        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
-        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+    try {
+      setAlertasLoading(true);
+      setAlertasError("");
 
-        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
+      const url = `${base}?pagina=${encodeURIComponent(page)}`;
 
-        const pageInfo = {
-          proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
-          totalPages: data?.total_paginas ?? 1,
-        };
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-        setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
-      } catch (e) {
-        setAlertasError(e.message || "Error cargando alertas");
-      } finally {
-        setAlertasLoading(false);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
       }
-    },
-    [tenant_api_key, alertasByPage]
-  );
+
+      const data = await res.json();
+
+      const pageInfo = {
+        proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
+        totalPages: data?.total_paginas ?? 1,
+      };
+
+      setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
+      return pageInfo;
+    } catch (e) {
+      setAlertasError(friendlyApiError(e?.message || "Error cargando alertas"));
+      throw e;
+    } finally {
+      setAlertasLoading(false);
+    }
+  },
+  [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES]
+);
+
 
   /** ---------- CONCILIACIONES (historial) ---------- */
   const [conciliacionesByPage, setConciliacionesByPage] = useState({});
@@ -313,17 +353,21 @@ export function AppDataProvider({ children }) {
 
   const loadConciliaciones = useCallback(
     async ({ page = 1, force = false } = {}) => {
-      if (!tenant_api_key) return;
       if (conciliacionesByPage[page] && !force) return conciliacionesByPage[page];
 
       try {
+        const token = getBearerToken()
         setConciliacionesLoading(true);
         setConciliacionesError("");
 
         const base = joinUrl(VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL);
         const url = `${base}?pagina=${encodeURIComponent(page)}`;
 
-        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });        
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -361,69 +405,117 @@ export function AppDataProvider({ children }) {
         setConciliacionesLoading(false);
       }
     },
-    [tenant_api_key, conciliacionesByPage]
+    [ conciliacionesByPage]
   );
 
-  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
-  const [rfcsByPage, setRfcsByPage] = useState({});
-  const [rfcsLoading, setRfcsLoading] = useState(false);
-  const [rfcsError, setRfcsError] = useState("");
+ /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+const [rfcsByKey, setRfcsByKey] = useState({});
+const [rfcsLoading, setRfcsLoading] = useState(false);
+const [rfcsError, setRfcsError] = useState("");
 
-  const loadRfcs = useCallback(
-    async ({ page = 1, force = false } = {}) => {
-      if (!tenant_api_key) return;
-      if (rfcsByPage[page] && !force) return rfcsByPage[page];
+function normalizeGroupsParam(grupos) {
+  // Regla: si viene null/undefined -> []
+  if (!Array.isArray(grupos)) return [];
+  // Mantener tal cual (sin TitleCase) para matcheo exacto backend
+  return grupos
+    .map((g) => (g ?? "").toString().trim())
+    .filter(Boolean);
+}
 
-      try {
-        setRfcsLoading(true);
-        setRfcsError("");
+function makeRfcsCacheKey(page, gruposArr) {
+  // key estable: page|g1,g2,g3 (ordenado)
+  const sorted = [...gruposArr].sort((a, b) => a.localeCompare(b));
+  return `${page}|${sorted.join(",")}`;
+}
 
-        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
-        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+const loadRfcs = useCallback(
+  async ({ page = 1, force = false, grupos } = {}) => {
+    // Si no te pasan grupos, usa los de /me
+    const meData = me || null;
+    const gruposFromMe = normalizeGroupsParam(meData?.grupos);
+    const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
 
-        const res = await fetch(url, { headers: { "x-api-key": tenant_api_key } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    const key = makeRfcsCacheKey(page, gruposFinal);
 
-        const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+    if (rfcsByKey[key] && !force) return rfcsByKey[key];
 
-        const statsRfc = {
-          total_rfcs: data?.total_rfcs ?? 0,
-          rfcs_activos: data?.rfcs_activos ?? 0,
-          rfcs_inactivos: data?.rfcs_inactivos ?? 0,
-          rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
-          fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
-        };
+    try {
+      setRfcsLoading(true);
+      setRfcsError("");
 
-        const pageInfo = {
-          rows,
-          totalPages: data?.total_paginas ?? 1,
-          stats: statsRfc,
-        };
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
 
-        setRfcsByPage((prev) => ({ ...prev, [page]: pageInfo }));
-        return pageInfo;
-      } catch (e) {
-        setRfcsError(e.message || "Error cargando RFCs");
-        throw e;
-      } finally {
-        setRfcsLoading(false);
+      // ⚠️ Tu backend usa "pagina" (no "page")
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+
+      // ✅ Regla del backend:
+      // - si tiene grupos => grupos=G1&grupos=G2...
+      // - si no tiene => grupos= (vacío)
+      if (gruposFinal.length > 0) {
+        gruposFinal.forEach((g) => params.append("grupos", g));
+      } else {
+        params.append("grupos", "");
       }
-    },
-    [tenant_api_key, rfcsByPage]
-  );
+
+      const url = `${base}?${params.toString()}`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+
+      const statsRfc = {
+        total_rfcs: data?.total_rfcs ?? 0,
+        rfcs_activos: data?.rfcs_activos ?? 0,
+        rfcs_inactivos: data?.rfcs_inactivos ?? 0,
+        rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
+        fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
+      };
+
+      const pageInfo = {
+        rows,
+        totalPages: data?.total_paginas ?? 1,
+        stats: statsRfc,
+        // útil para debugging/UI si quieres:
+        _cacheKey: key,
+        _gruposQuery: gruposFinal,
+      };
+
+      setRfcsByKey((prev) => ({ ...prev, [key]: pageInfo }));
+      return pageInfo;
+    } catch (e) {
+      setRfcsError(friendlyApiError(e?.message || "Error cargando RFCs"));
+      throw e;
+    } finally {
+      setRfcsLoading(false);
+    }
+  },
+  [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
+);
+
 
   /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
   const deleteProveedorGlobal = useCallback(
     async (rfc, { wasActive = false } = {}) => {
-      if (!tenant_api_key) return;
 
       const base = joinUrl(VITE_APP_BACKEND, VITE_DELETE_PROVEEDOR);
       const url = `${base}/${encodeURIComponent(rfc)}`;
-
+      const token = requireBearer()
       const res = await fetch(url, {
         method: "DELETE",
-        headers: { ...(tenant_api_key ? { "x-api-key": tenant_api_key } : {}) },
+        headers: {
+          Authorization: `Bearer ${token}` 
+        },
       });
 
       if (!res.ok) {
@@ -461,21 +553,20 @@ export function AppDataProvider({ children }) {
         console.error("Error refrescando stats/alertas tras delete:", e);
       }
     },
-    [tenant_api_key, loadStats, loadAlertas]
+    [loadStats, loadAlertas]
   );
 
   /** ---------- ADD PROVEEDORES GLOBAL ---------- */
   const addProveedoresGlobal = useCallback(
     async (proveedores = []) => {
-      if (!tenant_api_key) return [];
       if (!Array.isArray(proveedores) || proveedores.length === 0) return [];
-
+      const token = requireBearer()
       const base = joinUrl(VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR);
       const res = await fetch(base, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": tenant_api_key,
+          Authorization: `Bearer ${token}` 
         },
         body: JSON.stringify({ proveedores }),
       });
@@ -505,7 +596,7 @@ export function AppDataProvider({ children }) {
 
       return resultados;
     },
-    [tenant_api_key, loadStats, loadAlertas, loadRfcs]
+    [loadStats, loadAlertas, loadRfcs]
   );
 
   /** ---------- GRUPOS RFC ---------- */
@@ -516,15 +607,16 @@ export function AppDataProvider({ children }) {
 
   const loadGrupos = useCallback(
     async ({ force = false } = {}) => {
-      if (!tenant_api_key) return [];
       if (gruposLoaded && !force) return grupos;
 
       try {
         setGruposLoading(true);
         setGruposError("");
-
+        const token = requireBearer()
         const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
-        const res = await fetch(base, { headers: { "x-api-key": tenant_api_key } });
+        const res = await fetch(base, {
+                headers: { Authorization: `Bearer ${token}` },
+        });        
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -558,19 +650,21 @@ export function AppDataProvider({ children }) {
         setGruposLoading(false);
       }
     },
-    [tenant_api_key, gruposLoaded, grupos]
+    [gruposLoaded, grupos]
   );
 
   const createGrupo = useCallback(
     async (nombre_grupo) => {
-      if (!tenant_api_key) return null;
       const trimmed = (nombre_grupo || "").trim();
       if (!trimmed) return null;
-
+      const token = requireBearer()
       const base = joinUrl(VITE_APP_BACKEND, VITE_CREAR_GRUPO);
       const res = await fetch(base, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": tenant_api_key },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ nombre_grupo: trimmed }),
       });
 
@@ -598,18 +692,20 @@ export function AppDataProvider({ children }) {
 
       return nuevo;
     },
-    [tenant_api_key]
+    []
   );
 
   const assignGrupoToRfc = useCallback(
     async (rfc, nombre_grupo) => {
-      if (!tenant_api_key) return;
       const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
       const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
-
+      const token = requireBearer()
       const res = await fetch(url, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "x-api-key": tenant_api_key },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` ,
+        },
         body: JSON.stringify({ grupo: nombre_grupo || "" }),
       });
 
@@ -628,7 +724,7 @@ export function AppDataProvider({ children }) {
         return next;
       });
     },
-    [tenant_api_key]
+    []
   );
 
   // =========================
@@ -681,21 +777,21 @@ export function AppDataProvider({ children }) {
     setMyPlanLoaded(false);
     setMyPlanError("");
     // no tocamos plans (son públicos)
-  }, [tenant_api_key]);
+  }, []);
 
   const loadMyPlan = useCallback(
     async ({ force = false } = {}) => {
-      if (!tenant_api_key) return null;
       if (myPlanLoaded && !force) return myPlan;
 
       try {
         setMyPlanLoading(true);
         setMyPlanError("");
-
+        const token = requireBearer()
         const url = joinUrl(VITE_APP_BACKEND, VITE_GET_MY_PLAN);
         const res = await fetch(url, {
-          headers: { "x-api-key": tenant_api_key },
-        });
+          headers: {
+            Authorization: `Bearer ${token}`,
+        }});
 
         if (!res.ok) {
           const txt = await res.text().catch(() => "");
@@ -713,7 +809,7 @@ export function AppDataProvider({ children }) {
         setMyPlanLoading(false);
       }
     },
-    [tenant_api_key, myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
+    [myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
   );
 
   // =========================
@@ -944,7 +1040,7 @@ const loadFaqs = useCallback(
     loadConciliaciones,
 
     // rfcs
-    rfcsByPage,
+   rfcsByPage: rfcsByKey,
     rfcsLoading,
     rfcsError,
     loadRfcs,

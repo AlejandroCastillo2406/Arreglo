@@ -208,7 +208,7 @@ const isFreePlan = Number(myPlanPlanId) === 5;
       }
 
       const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
-
+      
       const res = await fetch(url, {
         method: "POST",
         headers: {

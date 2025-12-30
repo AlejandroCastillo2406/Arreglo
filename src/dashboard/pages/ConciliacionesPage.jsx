@@ -5,12 +5,9 @@ import "../styles/conciliationDrawer.css";
 import ConciliacionDrawer from "../components/ConciliationDrawer";
 import Pagination from "../components/Paginacion";
 import { useAppData } from "../context/AppDataContext";
-import { useAuth } from "../context/AuthContext";
 import SmartSelect from "../components/SmartSelect";
 import Loader from "../components/Loader";
 export default function ConciliacionesPage() {
-  const { user } = useAuth();
-  const tenant_api_key = user?.tenant_api_key;
 
   const {
     conciliacionesByPage,
@@ -58,7 +55,6 @@ export default function ConciliacionesPage() {
 
 
   const handleRefresh = async () => {
-    if (!tenant_api_key) return;
     try {
       await loadConciliaciones({ page, force: true });
     } catch {
@@ -250,7 +246,6 @@ export default function ConciliacionesPage() {
         open={!!openId}
         onClose={() => setOpenId(null)}
         row={selected}
-        tenantApiKey={tenant_api_key}
       />
 
       {conciliacionesError && (
