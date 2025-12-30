@@ -24,7 +24,7 @@ export default function Footer() {
             <ul>
               <li><a href="#">Blog</a></li>
               <li><a href="#">Guías SAT</a></li>
-              <li><a href="#">FAQ</a></li>
+              <li><a href="/faqs">FAQ</a></li>
             </ul>
           </div>
           <div>

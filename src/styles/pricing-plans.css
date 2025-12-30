@@ -65,7 +65,7 @@
   font-weight: 600;
   color: var(--dark);
   margin-top: 0.5rem;
-  text-align: start;
+  text-align: end;
 }
 
 .pp-range-wrap {
@@ -360,6 +360,14 @@
     text-align: left;
     justify-content: flex-start;
   }
+
+  .pp-plan-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--dark);
+  margin-top: 0.5rem;
+  text-align: start;
+}
 }
 
 @media (max-width: 840px) {
