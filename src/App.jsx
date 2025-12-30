@@ -12,6 +12,7 @@ import VistaDemoPdf from './components/VistaDemoPdf.jsx'
 import Contact from './components/Contact.jsx'
 import UsuariosPage from './dashboard/pages/UsuariosPage.jsx'
 import FaqsWidget from './dashboard/components/FaqsWidget.jsx'
+import PdfViewer from './components/PdfViewer.jsx'
 // import UpgradePlanModule from './dashboard/components/UpgradePlan.jsx'
 import {lazy , Suspense} from "react";
 import { AppDataProvider } from './dashboard/context/AppDataContext.jsx';
@@ -38,6 +39,7 @@ export default function App() {
           </Suspense>
         } />
       <Route path="/ver-demo" element={<VistaDemoPdf />} />
+      <Route path="/doc/:doc" element={<PdfViewer />} />
       {/* <Route path="/upgrade-plan" element={<UpgradePlanModule />} /> */}
     </Routes>
     </AppDataProvider>

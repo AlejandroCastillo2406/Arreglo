@@ -220,7 +220,7 @@ export default function Hero() {
     } else {
       // Si NO está autenticado -> Vista del PDF
       // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
-      navigate("/ver-demo");
+      navigate("/doc/demo");
     }
   };
 
