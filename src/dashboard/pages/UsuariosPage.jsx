@@ -174,6 +174,7 @@ export default function UsuariosPage() {
     password: "",
     password2: "",
     roleKey: "VIEWER",
+    estado: "activo",
   });
 
   // Carrusel de grupos por usuario (por id o email)
@@ -233,9 +234,13 @@ export default function UsuariosPage() {
       password: "",
       password2: "",
       roleKey: "VIEWER",
+      estado: "activo",
     });
     setIsCreateOpen(true);
   };
+
+ 
+
 
   const openEditModal = (u) => {
     setModalMode("edit");
@@ -252,14 +257,21 @@ export default function UsuariosPage() {
         ? "EDITOR"
         : "VIEWER";
 
+         const estadoValue =
+  String(u?.estado || "").toLowerCase() === "inactive" ||
+  String(u?.estado || "").toLowerCase() === "inactivo"
+    ? "inactivo"
+    : "activo";
+
     setForm({
       nombre: (u?.nombre || "").trim(),
-      apellidos: "", // no se usa en edición
-      email: "", // no se usa en edición
+      apellidos: "",
+      email: "",
       telefono: (u?.telefono || "").trim(),
-      password: "", // no se usa en edición
-      password2: "", // no se usa en edición
+      password: "",
+      password2: "",
       roleKey,
+      estado: estadoValue,
     });
 
     setIsCreateOpen(true);
@@ -317,6 +329,7 @@ export default function UsuariosPage() {
     const nombre = (form.nombre || "").trim();
     const telefono = (form.telefono || "").trim();
     const roleKey = form.roleKey;
+   
 
     if (!nombre) e.nombre = "El nombre es obligatorio.";
     if (!telefono) e.telefono = "El teléfono es obligatorio.";
@@ -324,6 +337,8 @@ export default function UsuariosPage() {
       e.telefono = "Teléfono inválido (usa números, espacios y +).";
 
     if (!roleKey || !ROLE_IDS[roleKey]) e.roleKey = "Selecciona un rol válido.";
+    const estado = (form.estado || "").toLowerCase();
+    if (!["activo", "inactivo"].includes(estado)) e.estado = "Selecciona un estado válido.";
 
     setFormErrors(e);
     return Object.keys(e).length === 0;
@@ -374,6 +389,7 @@ export default function UsuariosPage() {
         nombre: (form.nombre || "").trim() || null,
         telefono: (form.telefono || "").trim() || null,
         rol_id: ROLE_IDS[form.roleKey],
+        estado: (form.estado || "").toLowerCase() === "inactivo" ? "inactive" : "active",
       };
 
       await updateUser(userId, payload);
@@ -811,6 +827,25 @@ export default function UsuariosPage() {
     style={{ marginBottom: 10 }}
   >
     {createError}
+  </div>
+) : null}
+
+
+{modalMode === "edit" ? (
+  <div className="ax-control">
+    <label className="ax-label">Estado</label>
+    <select
+      className="ax-input"
+      value={form.estado}
+      onChange={(e) => setField("estado", e.target.value)}
+    >
+      <option value="activo">Activo</option>
+      <option value="inactivo">Inactivo</option>
+    </select>
+
+    {formErrors.estado ? (
+      <div className="ax-help ax-help--error">{formErrors.estado}</div>
+    ) : null}
   </div>
 ) : null}
 

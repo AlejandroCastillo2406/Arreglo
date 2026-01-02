@@ -1,0 +1,108 @@
+.it-wrap{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.it-anchor{
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #6b7280);
+}
+
+.it-anchor--custom{
+  cursor: help;
+}
+
+.it-qmark{
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  border: 1px solid rgba(0,0,0,0.15);
+  background: rgba(255,255,255,0.9);
+  line-height: 1;
+}
+
+.it-pop{
+  position: absolute;
+  z-index: 50;
+  min-width: 220px;
+  transform: translateY(-8px);
+}
+
+.it-pop-inner{
+  display: block;
+  background: #111827;
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0,0,0,0.18);
+  font-size: 9px;
+  text-align: start;
+  line-height: 1.35;
+}
+
+.it--top{ bottom: 100%; left: 50%; transform: translate(-50%, -8px); }
+.it--bottom{ top: 100%; left: 50%; transform: translate(-50%, 8px); }
+.it--left{ right: 100%; top: 50%; transform: translate(-8px, -50%); }
+.it--right{ left: 100%; top: 50%; transform: translate(8px, -50%); }
+
+.it-arrow{
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #111827;
+  transform: rotate(45deg);
+}
+
+.it--top .it-arrow{ left: 50%; bottom: -5px; transform: translateX(-50%) rotate(45deg); }
+.it--bottom .it-arrow{ left: 50%; top: -5px; transform: translateX(-50%) rotate(45deg); }
+.it--left .it-arrow{ right: -5px; top: 50%; transform: translateY(-50%) rotate(45deg); }
+.it--right .it-arrow{ left: -5px; top: 50%; transform: translateY(-50%) rotate(45deg); }
+
+
+
+@media (max-width: 480px) {
+  .it-pop {
+    max-width: calc(100vw - 24px);
+    min-width: 200px;
+  }
+
+  
+  .it--bottom,
+  .it--top {
+    left: auto;
+    right: 0;
+    transform: translateY(8px);
+  }
+
+  .it--top {
+    transform: translateY(-8px);
+  }
+
+  
+  .it--bottom .it-arrow,
+  .it--top .it-arrow {
+    left: auto;
+    right: 10px;
+    transform: rotate(45deg);
+  }
+
+  
+  .it-pop-inner {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}

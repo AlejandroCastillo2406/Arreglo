@@ -8,6 +8,7 @@ import ExcedentesModal from "../components/ExcedentesModal";
 import { useAppData } from "../context/AppDataContext";
 import Loader from "../components/Loader";
 import { Link } from "react-router-dom";
+import InfoTooltip from "../components/InfoTooltip";
 
 function statusToBadge(status = "") {
   const s = (status || "").toLowerCase();
@@ -23,7 +24,6 @@ function statusToBadge(status = "") {
 }
 
 export default function DashboardPage() {
-
   const {
     stats,
     statsLoading,
@@ -51,12 +51,10 @@ export default function DashboardPage() {
   }, [loadStats]);
 
   useEffect(() => {
-  loadTenantMe().catch(() => {});
-}, [loadTenantMe]);
+    loadTenantMe().catch(() => {});
+  }, [loadTenantMe]);
 
-const isFreePlan = Number(tenantMe?.plan_id) === 5;
-
-
+  const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
   // Cargar alertas para la página actual (usa cache en contexto)
   useEffect(() => {
@@ -123,9 +121,7 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
   const renderSortIcon = (field) => {
     if (field !== sortField) return <span className="ax-th-sort-icon">↕</span>;
     return (
-      <span className="ax-th-sort-icon">
-        {sortDir === "asc" ? "↑" : "↓"}
-      </span>
+      <span className="ax-th-sort-icon">{sortDir === "asc" ? "↑" : "↓"}</span>
     );
   };
 
@@ -161,35 +157,34 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
       {isInitialLoading && <Loader text="Cargando tu información.." />}
 
       {!overLimit && isFreePlan && (
-  <div className="ax-alert ax-alert--info">
-    <div className="ax-alert-content">
-      <div className="ax-alert-title">
-        Estás en plan <strong>Free</strong>.
-      </div>
-      <div className="ax-alert-sub">
-        Actualiza tu plan para desbloquear más RFCs, conciliación automática y mejores reportes.
-      </div>
-    </div>
+        <div className="ax-alert ax-alert--info">
+          <div className="ax-alert-content">
+            <div className="ax-alert-title">
+              Estás en plan <strong>Free</strong>.
+            </div>
+            <div className="ax-alert-sub">
+              Actualiza tu plan para desbloquear más RFCs, conciliación
+              automática y mejores reportes.
+            </div>
+          </div>
 
-    <div className="ax-alert-actions">
-      <Link
-        to="/app/plan"
-        className="ax-btn ax-btn--dark ax-btn-concil"
-        style={{
-          textAlign: "center",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          textDecoration: "none",
-        }}
-      >
-        Ver planes
-      </Link>
-    </div>
-  </div>
-)}
-
-
+          <div className="ax-alert-actions">
+            <Link
+              to="/app/plan"
+              className="ax-btn ax-btn--dark ax-btn-concil"
+              style={{
+                textAlign: "center",
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                textDecoration: "none",
+              }}
+            >
+              Ver planes
+            </Link>
+          </div>
+        </div>
+      )}
 
       {overLimit && (
         <div className="ax-alert ax-alert--warn">
@@ -225,9 +220,7 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
               onClick={() => setExcedentesOpen(true)}
             >
               Pagar excedentes
-              {feeEstimate != null
-                ? ` ($${feeEstimate.toLocaleString()})`
-                : ""}
+              {feeEstimate != null ? ` ($${feeEstimate.toLocaleString()})` : ""}
             </button>
           </div>
         </div>
@@ -237,7 +230,9 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
       <div className="ax-card ax-card--row">
         <div>
           <p className="ax-card-label">
-            {overLimit ? "RFCs activos (plan excedido)" : "Conciliaciones activas"}
+            {overLimit
+              ? "RFCs activos (plan excedido)"
+              : "Conciliaciones activas"}
           </p>
           <h2 className={`ax-metric ${overLimit ? "ax-metric--danger" : ""}`}>
             {statsLoading ? "—" : `${stats.total_rfcs ?? 0} RFCs`}
@@ -253,7 +248,12 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
           <button
             className="ax-btn ax-btn--ghost ax-btn-dr"
             onClick={handleRefreshAll}
-            style={{ width: "40px", height: "40px", fontSize: "18px", marginRight: "5px" }}
+            style={{
+              width: "40px",
+              height: "40px",
+              fontSize: "18px",
+              marginRight: "5px",
+            }}
           >
             ↻
           </button>
@@ -264,12 +264,16 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
       <div className="ax-grid ax-grid--two">
         <div className="ax-card">
           <p className="ax-card-label">Uso de plan</p>
-          <div className={`ax-stat-line ${overLimit ? "ax-metric--danger" : ""}`}>
+          <div
+            className={`ax-stat-line ${overLimit ? "ax-metric--danger" : ""}`}
+          >
             <strong>
               {stats.total_rfcs ?? 0} / {stats.limite_rfcs ?? 0}
             </strong>
           </div>
-          <div className={`ax-progress ${overLimit ? "ax-progress--over" : ""}`}>
+          <div
+            className={`ax-progress ${overLimit ? "ax-progress--over" : ""}`}
+          >
             <div className="ax-progress-bar" style={progressStyle} />
           </div>
           {overLimit ? (
@@ -320,10 +324,53 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
                     className="ax-th-sort"
                     onClick={() => handleSort("estatus")}
                   >
-                    <span>Estatus SAT</span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      Estatus SAT
+                      {/* ✅ Solo desktop */}
+                      <span className="ax-only-desktop">
+                        <InfoTooltip
+                          placement="bottom"
+                          content={
+                            <div>
+                              <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                                ¿Qué significa?
+                              </div>
+                              <div>
+                                <strong>Definitivo:</strong> el SAT confirma el
+                                supuesto definitivo.
+                              </div>
+                              <div>
+                                <strong>Presunto:</strong> aparece como presunto
+                                hasta aclaración/desvirtuación.
+                              </div>
+                              <div>
+                                <strong>Desvirtuado:</strong> se aclaró y ya no
+                                aplica el supuesto.
+                              </div>
+                              <div>
+                                <strong>Sentencia favorable:</strong>{" "}
+                                resolución/judicial favorable al contribuyente.
+                              </div>
+                              <div>
+                                <strong>No disponible:</strong>{" "}
+                                No se encontró en la versión o no está disponible.
+                              </div>
+                            </div>
+                          }
+                        />
+                      </span>
+                    </span>
+
                     {renderSortIcon("estatus")}
                   </button>
                 </th>
+
                 <th>
                   <button
                     type="button"
@@ -338,46 +385,74 @@ const isFreePlan = Number(tenantMe?.plan_id) === 5;
               </tr>
             </thead>
             <tbody>
-  {alertasLoading && (
-    <tr>
-      <td colSpan={4}>Cargando…</td>
-    </tr>
-  )}
+              {alertasLoading && (
+                <tr>
+                  <td colSpan={4}>Cargando…</td>
+                </tr>
+              )}
 
-  {!alertasLoading && sortedProv.length === 0 && (
-    <tr>
-      <td colSpan={4}>Sin resultados</td>
-    </tr>
-  )}
+              {!alertasLoading && sortedProv.length === 0 && (
+                <tr>
+                  <td colSpan={4}>Sin resultados</td>
+                </tr>
+              )}
 
-  {!alertasLoading &&
-    sortedProv.map((row, i) => {
-      const badge = statusToBadge(row.estatus);
-      return (
-        <tr key={i}>
-          <td data-label="RFC">{row.rfc}</td>
+              {!alertasLoading &&
+                sortedProv.map((row, i) => {
+                  const badge = statusToBadge(row.estatus);
+                  return (
+                    <tr key={i}>
+                      <td data-label="RFC">{row.rfc}</td>
 
-          <td data-label="Estatus SAT">
-            <span className={badge.cls}>{badge.text}</span>
-          </td>
+                      <td data-label="Estatus SAT">
+                        <span className="ax-cell-inline">
+                          <span className={badge.cls}>{badge.text}</span>
 
-          <td data-label="Fecha de ingreso">
-            {row.fecha_agregado || "—"}
-          </td>
+                          {/* ✅ Solo móvil */}
+                          <span className="ax-only-mobile">
+                            <InfoTooltip
+                              ariaLabel="Qué significa este estatus"
+                              placement="top"
+                              content={(() => {
+                                const s = String(
+                                  badge.text || ""
+                                ).toLowerCase();
 
-          <td data-label="Acción">
-            <button
-              className="ax-link"
-              onClick={() => setRfcOpen(row.rfc)}
-            >
-              Ver detalle
-            </button>
-          </td>
-        </tr>
-      );
-    })}
-</tbody>
+                                if (s.includes("definitivo"))
+                                  return "Definitivo: el contribuyente está en la lista (69-B). Alto riesgo.";
+                                if (s.includes("presunto"))
+                                  return "Presunto: está señalado, pero aún puede aclarar / desvirtuar en el proceso.";
+                                if (s.includes("desvirtuado"))
+                                  return "Desvirtuado: el contribuyente acreditó operaciones; sale del supuesto.";
+                                if (s.includes("sentencia favorable"))
+                                  return "Sentencia favorable: resolución/juez a favor del contribuyente.";
+                                if (s.includes("no disponible"))  
+                                  return "No disponible: no se encontro en la version o no esta disponible.";
 
+
+                                return "No se encontró en la versión o no está disponible";
+                              })()}
+                            />
+                          </span>
+                        </span>
+                      </td>
+
+                      <td data-label="Fecha de ingreso">
+                        {row.fecha_agregado || "—"}
+                      </td>
+
+                      <td data-label="Acción">
+                        <button
+                          className="ax-link"
+                          onClick={() => setRfcOpen(row.rfc)}
+                        >
+                          Ver detalle
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
           </table>
         </div>
 

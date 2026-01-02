@@ -588,6 +588,66 @@ th .ax-th-sort:hover .ax-th-sort-icon {
   opacity: 1;
 }
 
+/* ===============================
+   Responsive: Banner overLimit
+   =============================== */
+
+/* Mejora general: permite que el contenido se encoja sin empujar botones */
+.ax-alert-content { min-width: 0; }
+.ax-alert-title,
+.ax-alert-sub { overflow-wrap: anywhere; }
+
+/* Que el área de acciones pueda envolver en pantallas medianas */
+.ax-alert-actions { flex-wrap: wrap; }
+
+/* Mobile */
+@media (max-width: 520px) {
+  .ax-alert {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .ax-alert-content {
+    width: 100%;
+  }
+
+  .ax-alert-title {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  .ax-alert-sub {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .ax-alert-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column; /* botones uno debajo del otro */
+    gap: 8px;
+  }
+
+  /* Botones al 100% y centrados */
+  .ax-alert-actions .ax-btn,
+  .ax-alert-actions a.ax-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;     /* permite salto de línea en “Pagar excedentes ($xx)” */
+    line-height: 1.2;
+  }
+}
+
+/* Extra compacto (muy chico) */
+@media (max-width: 360px) {
+  .ax-alert { padding: 10px 12px; }
+  .ax-alert-title { font-size: 13px; }
+  .ax-alert-sub { font-size: 12px; }
+}
+
+
 /* Muy importante para que la tabla no fuerce el ancho del grid */
 .ax-content,
 .ax-col,
@@ -725,6 +785,79 @@ th .ax-th-sort:hover .ax-th-sort-icon {
   .ax-faq-a-inner{ font-size: 12px; }
 }
 
+/* ---------- Info Tooltip ---------- */
+/* -----------------------------
+   Mostrar/ocultar tooltip según dispositivo
+------------------------------ */
+.ax-only-mobile { display: none; }
+.ax-only-desktop { display: inline-flex; }
+
+@media (max-width: 480px) {
+  .ax-only-desktop { display: none !important; }
+  .ax-only-mobile { display: inline-flex !important; }
+}
+
+/* -----------------------------
+   Fix: en móvil que NO quede vacío el label (usa data-label)
+   y que la tabla se vea como "cards" (solo en móvil)
+------------------------------ */
+@media (max-width: 480px) {
+
+  /* Oculta header en móvil (para tu tabla normal, no solo modal) */
+  .ax-table thead { display: none; }
+
+  /* Fila como tarjeta */
+  .ax-table tbody tr {
+    display: block;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: #ffffff;
+    padding: 8px 10px;
+  }
+
+  /* Celda como “label : valor” */
+  .ax-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid #f1f3f9;
+    font-size: 12px;
+    cursor: default; /* opcional: evita cursor pointer si no quieres */
+  }
+
+  .ax-table tbody td:last-child { border-bottom: none; }
+
+  /* ✅ Este es el FIX del "texto vacío": toma el data-label */
+  .ax-table tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 10px;
+  }
+
+  /* Valor a la derecha */
+  .ax-table tbody td > * {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  /* Inline de badge + tooltip */
+  .ax-cell-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Badge compacto */
+  .ax-table .ax-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
 
 
 
