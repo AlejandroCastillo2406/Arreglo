@@ -449,3 +449,17 @@ select.ax-input.ax-input--error {
   .rf-modal-body{ max-height: calc(100vh - 20px - 52px - 60px); }
   .ax-pw-rules{ grid-template-columns: 1fr; }
 }
+
+/* Banner especial cuando se alcanzó el límite del plan */
+.ax-limit-banner{
+  background: #dc2626;            /* rojo */
+  color: #fff;                    /* letras blancas */
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.18);
+  margin-right: 11px;
+}
+

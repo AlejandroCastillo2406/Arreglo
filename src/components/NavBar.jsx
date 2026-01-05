@@ -1,73 +1,69 @@
 // axfiis-front/src/components/NavBar.jsx
-import React, { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-
+import React, { useMemo, useState } from "react";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 
 import "../styles/navbar.css";
 import { useAuth } from "../dashboard/context/AuthContext";
 
 export default function NavBar() {
   const [open, setOpen] = useState(false);
-  const { isAuthenticated } = useAuth(); 
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // ✅ Detecta cuando estás dentro de /faqs
+  const isFaqRoute = useMemo(() => {
+    // Puedes usar exacto "/faqs" o permitir subrutas "/faqs/..."
+    return location.pathname === "/faqs" || location.pathname.startsWith("/faqs/");
+  }, [location.pathname]);
 
   const toggleMenu = () => setOpen((v) => !v);
   const closeMenu = () => setOpen(false);
 
   const handleBackdropClick = (e) => {
-    // Solo cerrar si clickean el fondo, no el panel
-    if (e.target === e.currentTarget) {
-      closeMenu();
-    }
+    if (e.target === e.currentTarget) closeMenu();
   };
 
-  
   const handleCtaClick = () => {
-  closeMenu();
+    closeMenu();
 
-  if (isAuthenticated) {
-    navigate("/app");
-    return;
-  }
+    if (isAuthenticated) {
+      navigate("/app");
+      return;
+    }
 
-  
-  navigate("/?mode=register", { replace: false });
+    navigate("/?mode=register", { replace: false });
 
-  
-  setTimeout(() => {
-    const el = document.getElementById("auth-card");
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    else window.scrollTo({ top: 0, behavior: "smooth" });
-  }, 80);
-};
-
+    setTimeout(() => {
+      const el = document.getElementById("auth-card");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 80);
+  };
 
   const handleContactClick = () => {
-      navigate("/Contact");
+    closeMenu();
+    navigate("/Contact");
   };
 
+  // ⚠️ Estos scrolls solo tienen sentido en Home.
+  // En /faqs los ocultaremos y no se ejecutan.
   const scrollToPlans = (e) => {
-    e.preventDefault(); // Evita que la URL cambie bruscamente
+    e.preventDefault();
     const element = document.getElementById("planes");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
+    if (element) element.scrollIntoView({ behavior: "smooth" });
   };
 
   const scrollToReportes = (e) => {
-    e.preventDefault(); // Evita que la URL cambie bruscamente
+    e.preventDefault();
     const element = document.getElementById("reporte");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
+    if (element) element.scrollIntoView({ behavior: "smooth" });
   };
 
-   const scrollToCumplimiento = (e) => {
-    e.preventDefault(); // Evita que la URL cambie bruscamente
+  const scrollToCumplimiento = (e) => {
+    e.preventDefault();
     const element = document.getElementById("cumplimiento");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
+    if (element) element.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
@@ -79,42 +75,43 @@ export default function NavBar() {
 
         {/* Desktop links */}
         <nav className="links">
-           <a 
-            className="#" 
-            href="#reportes" // Fallback por accesibilidad
-            onClick={scrollToReportes} // Ejecuta el scroll suave
-            style={{ cursor: 'pointer' }}
-          >
-            Reportes
-          </a>
+          {!isFaqRoute ? (
+            <>
+              <a
+                className="#"
+                href="#reportes"
+                onClick={scrollToReportes}
+                style={{ cursor: "pointer" }}
+              >
+                Reportes
+              </a>
 
-          {/* <NavLink to="/caracteristicas">Reportes</NavLink> */}
-           <a 
-            className="#" 
-            href="#planes" // Fallback por accesibilidad
-            onClick={scrollToPlans} // Ejecuta el scroll suave
-            style={{ cursor: 'pointer' }}
-          >
-            Planes
-          </a>
-          {/* <NavLink to="/planes">Planes</NavLink> */}
+              <a
+                className="#"
+                href="#planes"
+                onClick={scrollToPlans}
+                style={{ cursor: "pointer" }}
+              >
+                Planes
+              </a>
 
-           <a 
-            className="#" 
-            href="#cumplimiento" // Fallback por accesibilidad
-            onClick={scrollToCumplimiento} // Ejecuta el scroll suave
-            style={{ cursor: 'pointer' }}
-          >
-            Cumplimiento
-          </a>
-          {/* <NavLink to="/seguridad">Cumplimiento</NavLink> */}
-          {/* <NavLink to="/seguridad">Seguridad</NavLink>
-          <NavLink to="/recursos">Recursos</NavLink> */}
+              <a
+                className="#"
+                href="#cumplimiento"
+                onClick={scrollToCumplimiento}
+                style={{ cursor: "pointer" }}
+              >
+                Cumplimiento
+              </a>
+            </>
+          ) : null}
         </nav>
 
         {/* Desktop actions */}
         <div className="actions">
-          <button className="link" onClick={handleContactClick}>Contacto</button>
+          <button className="link" onClick={handleContactClick}>
+            Contacto
+          </button>
           <button className="cta" onClick={handleCtaClick}>
             {isAuthenticated ? "Ir al Dashboard" : "Comenzar gratis"}
           </button>
@@ -140,29 +137,33 @@ export default function NavBar() {
       >
         <div className="nav-mobile-panel">
           <nav className="nav-mobile-links">
-            <NavLink to="/caracteristicas" onClick={closeMenu}>
-              Características
-            </NavLink>
-            <NavLink to="/planes" onClick={closeMenu}>
-              Planes
-            </NavLink>
-            <NavLink to="/seguridad" onClick={closeMenu}>
-              Seguridad
-            </NavLink>
-            <NavLink to="/recursos" onClick={closeMenu}>
-              Recursos
-            </NavLink>
+            {!isFaqRoute ? (
+              <>
+                <NavLink to="/caracteristicas" onClick={closeMenu}>
+                  Características
+                </NavLink>
+                <NavLink to="/planes" onClick={closeMenu}>
+                  Planes
+                </NavLink>
+                <NavLink to="/seguridad" onClick={closeMenu}>
+                  Seguridad
+                </NavLink>
+                <NavLink to="/recursos" onClick={closeMenu}>
+                  Recursos
+                </NavLink>
+              </>
+            ) : null}
           </nav>
 
-          <div className="nav-mobile-divider" />
+          {!isFaqRoute ? <div className="nav-mobile-divider" /> : null}
 
           <div className="nav-mobile-actions">
-            <button className="link" onClick={closeMenu}>
+            <button className="link" onClick={handleContactClick}>
               Contacto
             </button>
             <button className="cta" onClick={handleCtaClick}>
-                {isAuthenticated ? "Ir al Dashboard" : "Comenzar gratis"}
-             </button>
+              {isAuthenticated ? "Ir al Dashboard" : "Comenzar gratis"}
+            </button>
           </div>
         </div>
       </div>

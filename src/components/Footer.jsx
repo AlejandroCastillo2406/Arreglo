@@ -1,5 +1,6 @@
 import React from 'react'
 import '../styles/footer.css'
+import { Link } from 'react-router-dom'
 
 export default function Footer() {
   return (
@@ -24,14 +25,16 @@ export default function Footer() {
             <ul>
               <li><a href="#">Blog</a></li>
               <li><a href="#">Guías SAT</a></li>
-              <li><a href="#">FAQ</a></li>
+              <li><a href="/faqs">FAQ</a></li>
             </ul>
           </div>
           <div>
             <h4>Legal</h4>
             <ul>
-              <li><a href="#">Privacidad</a></li>
-              <li><a href="#">Términos</a></li>
+              <Link to="/doc/privacidad"><li>Privacidad</li></Link>
+              <Link to="/doc/terminos"><li>Términos</li></Link>
+              {/* <li><a href="#">Privacidad</a></li> */}
+              {/* <li><a href="#">Términos</a></li> */}
               <li><a href="#">Contacto</a></li>
             </ul>
           </div>

@@ -112,6 +112,17 @@ export function AppDataProvider({ children }) {
     [VITE_APP_BACKEND, me]
   );
 
+  // Cargar /me automáticamente cuando haya token (una vez)
+useEffect(() => {
+  const token = getBearerToken();
+  if (!token) {
+    setMe(null);
+    return;
+  }
+  loadMe({}).catch(() => {});
+}, [loadMe]);
+
+
   const updateMe = useCallback(
     async ({ nombre, apellidos, telefono } = {}) => {
       const token = getBearerToken();
@@ -397,55 +408,101 @@ export function AppDataProvider({ children }) {
     [ conciliacionesByPage]
   );
 
-  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
-  const [rfcsByPage, setRfcsByPage] = useState({});
-  const [rfcsLoading, setRfcsLoading] = useState(false);
-  const [rfcsError, setRfcsError] = useState("");
+ /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+const [rfcsByKey, setRfcsByKey] = useState({});
+const [rfcsLoading, setRfcsLoading] = useState(false);
+const [rfcsError, setRfcsError] = useState("");
 
-  const loadRfcs = useCallback(
-    async ({ page = 1, force = false } = {}) => {
-      if (rfcsByPage[page] && !force) return rfcsByPage[page];
+function normalizeGroupsParam(grupos) {
+  // Regla: si viene null/undefined -> []
+  if (!Array.isArray(grupos)) return [];
+  // Mantener tal cual (sin TitleCase) para matcheo exacto backend
+  return grupos
+    .map((g) => (g ?? "").toString().trim())
+    .filter(Boolean);
+}
 
-      try {
-        setRfcsLoading(true);
-        setRfcsError("");
-        const token = requireBearer()
-        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
-        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+function makeRfcsCacheKey(page, gruposArr) {
+  // key estable: page|g1,g2,g3 (ordenado)
+  const sorted = [...gruposArr].sort((a, b) => a.localeCompare(b));
+  return `${page}|${sorted.join(",")}`;
+}
 
-        const res = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+const loadRfcs = useCallback(
+  async ({ page = 1, force = false, grupos } = {}) => {
+    // Si no te pasan grupos, usa los de /me
+    const meData = me || null;
+    const gruposFromMe = normalizeGroupsParam(meData?.grupos);
+    const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
 
-        const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+    const key = makeRfcsCacheKey(page, gruposFinal);
 
-        const statsRfc = {
-          total_rfcs: data?.total_rfcs ?? 0,
-          rfcs_activos: data?.rfcs_activos ?? 0,
-          rfcs_inactivos: data?.rfcs_inactivos ?? 0,
-          rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
-          fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
-        };
+    if (rfcsByKey[key] && !force) return rfcsByKey[key];
 
-        const pageInfo = {
-          rows,
-          totalPages: data?.total_paginas ?? 1,
-          stats: statsRfc,
-        };
+    try {
+      setRfcsLoading(true);
+      setRfcsError("");
 
-        setRfcsByPage((prev) => ({ ...prev, [page]: pageInfo }));
-        return pageInfo;
-      } catch (e) {
-        setRfcsError(e.message || "Error cargando RFCs");
-        throw e;
-      } finally {
-        setRfcsLoading(false);
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+
+      // ⚠️ Tu backend usa "pagina" (no "page")
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+
+      // ✅ Regla del backend:
+      // - si tiene grupos => grupos=G1&grupos=G2...
+      // - si no tiene => grupos= (vacío)
+      if (gruposFinal.length > 0) {
+        gruposFinal.forEach((g) => params.append("grupos", g));
+      } else {
+        params.append("grupos", "");
       }
-    },
-    [rfcsByPage]
-  );
+
+      const url = `${base}?${params.toString()}`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+
+      const statsRfc = {
+        total_rfcs: data?.total_rfcs ?? 0,
+        rfcs_activos: data?.rfcs_activos ?? 0,
+        rfcs_inactivos: data?.rfcs_inactivos ?? 0,
+        rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
+        fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
+      };
+
+      const pageInfo = {
+        rows,
+        totalPages: data?.total_paginas ?? 1,
+        stats: statsRfc,
+        // útil para debugging/UI si quieres:
+        _cacheKey: key,
+        _gruposQuery: gruposFinal,
+      };
+
+      setRfcsByKey((prev) => ({ ...prev, [key]: pageInfo }));
+      return pageInfo;
+    } catch (e) {
+      setRfcsError(friendlyApiError(e?.message || "Error cargando RFCs"));
+      throw e;
+    } finally {
+      setRfcsLoading(false);
+    }
+  },
+  [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
+);
+
 
   /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
   const deleteProveedorGlobal = useCallback(
@@ -983,7 +1040,7 @@ const loadFaqs = useCallback(
     loadConciliaciones,
 
     // rfcs
-    rfcsByPage,
+   rfcsByPage: rfcsByKey,
     rfcsLoading,
     rfcsError,
     loadRfcs,

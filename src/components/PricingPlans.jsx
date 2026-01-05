@@ -272,40 +272,47 @@ export default function PricingPlans() {
       </header>
 
       {/* CALCULADORA / SLIDER */}
-      <section className="pp-calc">
-        <div className="pp-calc-left">
-          <div className="pp-calc-label">Calcula tu precio</div>
+      {/* CALCULADORA / SLIDER */}
+<section className="pp-calc">
+  <div className="pp-calc-left">
+    <div className="pp-calc-label">Calcula tu precio</div>
 
-          <label className="pp-range-wrap" htmlFor="rfc-range">
-            <input
-              id="rfc-range"
-              type="range"
-              min={25}
-              max={10000}
-              step={25}
-              value={rfc}
-              onChange={(e) => setRfc(Number(e.target.value))}
-              disabled={loadingPlans}
-            />
-            <div className="pp-range-track" aria-hidden />
-          </label>
+    <label className="pp-range-wrap" htmlFor="rfc-range">
+      <input
+        id="rfc-range"
+        type="range"
+        min={25}
+        max={10000}
+        step={25}
+        value={rfc}
+        onChange={(e) => setRfc(Number(e.target.value))}
+        disabled={loadingPlans}
+      />
+      <div className="pp-range-track" aria-hidden />
+    </label>
 
-          <div className="pp-ticks">
-            <span>25 RFCs</span>
-            <span>5,000 RFCs</span>
-            <span>10,000 RFCs</span>
-          </div>
-        </div>
+    <div className="pp-ticks">
+      <span>25 RFCs</span>
+      <span>5,000 RFCs</span>
+      <span>10,000 RFCs</span>
+    </div>
+  </div>
 
-        <div className="pp-calc-right">
-          <div className="pp-calc-caption">Hasta</div>
-          <div className="pp-rfc-hero">
-            <span>{rfc.toLocaleString()}</span>
-            <span>RFCs</span>
-          </div>
-          <div className="pp-calc-helper">{helper}</div>
-        </div>
-      </section>
+  <div className="pp-calc-right">
+    <div className="pp-calc-caption">Hasta</div>
+    <div className="pp-rfc-hero">
+      <span>{rfc.toLocaleString()}</span>
+      <span>RFCs</span>
+    </div>
+    {/* ✅ NUEVA LÍNEA: Nombre del plan */}
+    {activePlan && (
+      <div className="pp-plan-name">
+        Plan {activePlan.name}
+      </div>
+    )}
+    <div className="pp-calc-helper">{helper}</div>
+  </div>
+</section>
 
       {/* ESTADO CARGA / ERROR */}
       {loadingPlans && (
