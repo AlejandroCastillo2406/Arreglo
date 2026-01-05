@@ -190,7 +190,7 @@ export default function RightAside() {
         )}
       </div>
 
-      <div className="ax-card">
+      {/*<div className="ax-card">
         <h3 className="ax-card-title">Información fiscal</h3>
         <div className="ax-kv">
           <div className="ax-kv-row">
@@ -205,7 +205,7 @@ export default function RightAside() {
         <button className="ax-btn ax-btn--ghost" type="button">
           Ver historial SAT
         </button>
-      </div>
+      </div>*/}
     </>
   );
 }

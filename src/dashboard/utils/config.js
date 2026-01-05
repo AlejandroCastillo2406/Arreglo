@@ -30,7 +30,10 @@ const config = {
     VITE_GET_PLANS : import.meta.env.VITE_GET_PLANS,
     VITE_GET_MY_PLAN : import.meta.env.VITE_GET_MY_PLAN,
     VITE_ELIMINAR_GRUPO: import.meta.env.VITE_ELIMINAR_GRUPO,
-
+    VITE_CONTRATAR_PLAN: import.meta.env.VITE_CONTRATAR_PLAN,
+    VITE_CAMBIAR_PLAN: import.meta.env.VITE_CAMBIAR_PLAN,
+    VITE_CANCELAR_PLAN: import.meta.env.VITE_CANCELAR_PLAN,
+    VITE_DETALLE_SUSCRIPCION_ACTUAL: import.meta.env.VITE_DETALLE_SUSCRIPCION_ACTUAL,
 }
 
 export default config;

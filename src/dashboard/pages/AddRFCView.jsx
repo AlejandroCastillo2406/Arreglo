@@ -527,7 +527,8 @@ export default function UploadView() {
       <BulkUploadCard remaining={remaining} onAddFromFile={addManyFromFile} />
 
       <div className="rf-legal">
-        © 2025 Axfiis — Cumple con NOM-151 y tokenización HMAC
+
+        © {new Date().getFullYear()} Axfiis — Cumple con NOM-151 y tokenización HMAC
       </div>
     </>
   );

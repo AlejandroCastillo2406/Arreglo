@@ -1040,7 +1040,8 @@ export default function TusRfcsView({ setTab }) {
         </div>
       )}
 
-      <div className="rf-legal">© 2025 Axfiis — Cumple con NOM-151 y tokenización HMAC</div>
+      <div className="rf-legal">        © {new Date().getFullYear()} Axfiis — Cumple con NOM-151 y tokenización HMAC
+</div>
 
       <ConfirmModal
         open={isDeleteModalOpen}

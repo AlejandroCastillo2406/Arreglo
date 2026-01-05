@@ -51,7 +51,6 @@ export default function VerifyEmailPage() {
         const base = joinUrl(VITE_APP_BACKEND, "/api/v1/auth/verificar-email");
         const apiUrl = `${base}?token=${encodeURIComponent(token)}`;
 
-        console.log("Verificando email en:", apiUrl);
 
         const res = await fetch(apiUrl, {
           method: "GET",

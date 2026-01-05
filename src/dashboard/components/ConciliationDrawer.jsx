@@ -71,7 +71,6 @@ export default function ConciliacionDrawer({ open, onClose, row }) {
       try {
         const token = getBearerToken();
         if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
-        console.log(row)
         const url = joinUrl(VITE_APP_BACKEND, `${VITE_CONCILIACION_DETALLE}/${row.id}`);
         const res = await fetch(url, {
           headers: {

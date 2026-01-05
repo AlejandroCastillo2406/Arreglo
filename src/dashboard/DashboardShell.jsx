@@ -23,7 +23,6 @@ function DefaultRedirect() {
 
 export default function DashboardShell() {
     const { me } = useAppData();
-    console.log(me)
   const allowed = new Set((me?.pantallas || []).map((s) => String(s).trim().toUpperCase()));
 
   // arma defs permitidas

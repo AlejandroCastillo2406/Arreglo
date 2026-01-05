@@ -50,7 +50,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
         <div className="ax-sidebar-footer">
           <NavLink to="/app/soporte" className="ax-help">Soporte / FAQ</NavLink>
           <button className="ax-help ax-linklike" onClick={handleLogout}>Cerrar sesión</button>
-          <small className="ax-muted">© 2025 Axfiis</small>
+          <small className="ax-muted">© {new Date().getFullYear()} Axfiis</small>
         </div>
       </aside>
 
