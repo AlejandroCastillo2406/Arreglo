@@ -35,7 +35,8 @@ export default function Footer() {
               <Link to="/doc/terminos"><li>Términos</li></Link>
               {/* <li><a href="#">Privacidad</a></li> */}
               {/* <li><a href="#">Términos</a></li> */}
-              <li><a href="#">Contacto</a></li>
+              <Link to="/contact"><li>Contacto</li></Link>
+              {/* <li><a href="#">Contacto</a></li> */}
             </ul>
           </div>
         </div>

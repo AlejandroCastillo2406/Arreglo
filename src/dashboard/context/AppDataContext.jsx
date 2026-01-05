@@ -55,6 +55,15 @@ function joinUrl(base, path) {
   return base + path;
 }
 
+function normalizeGroupsParam(grupos) {
+  if (!Array.isArray(grupos)) return [];
+  return grupos
+    .map((g) => (g ?? "").toString().trim())
+    .filter(Boolean);
+}
+
+
+
 const AppDataContext = createContext(null);
 export const useAppData = () => useContext(AppDataContext);
 
@@ -305,8 +314,8 @@ useEffect(() => {
   const [alertasLoading, setAlertasLoading] = useState(false);
   const [alertasError, setAlertasError] = useState("");
 
-  const loadAlertas = useCallback(
-  async ({ page = 1, force = false } = {}) => {
+ const loadAlertas = useCallback(
+  async ({ page = 1, force = false, grupos } = {}) => {
     const token = requireBearer();
     if (alertasByPage[page] && !force) return alertasByPage[page];
 
@@ -314,8 +323,24 @@ useEffect(() => {
       setAlertasLoading(true);
       setAlertasError("");
 
+      // ✅ si no te pasan grupos, usa los del usuario (/me)
+      // (si me aún no está cargado, cae a [])
+      const gruposFromMe = normalizeGroupsParam(me?.grupos);
+      const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
+
       const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
-      const url = `${base}?pagina=${encodeURIComponent(page)}`;
+
+      // ✅ armamos query params
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+
+      // ✅ SOLO si hay grupos => append grupos=...
+      if (gruposFinal.length > 0) {
+        gruposFinal.forEach((g) => params.append("grupos", g));
+      }
+      // ✅ si no hay grupos: NO mandes "grupos" (nada de grupos="")
+
+      const url = `${base}?${params.toString()}`;
 
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
@@ -342,7 +367,7 @@ useEffect(() => {
       setAlertasLoading(false);
     }
   },
-  [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES]
+  [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES, me]
 );
 
 
@@ -454,10 +479,10 @@ const loadRfcs = useCallback(
       // - si tiene grupos => grupos=G1&grupos=G2...
       // - si no tiene => grupos= (vacío)
       if (gruposFinal.length > 0) {
-        gruposFinal.forEach((g) => params.append("grupos", g));
-      } else {
-        params.append("grupos", "");
-      }
+  gruposFinal.forEach((g) => params.append("grupos", g));
+}
+
+
 
       const url = `${base}?${params.toString()}`;
 
