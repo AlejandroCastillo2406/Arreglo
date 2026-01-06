@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../dashboard/context/AuthContext";
 import config from "../dashboard/utils/config";
+import Loader from "../../src/dashboard/components/Loader"
 
 const { VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO, VITE_SEND_FORGOT_PASSWORD } =
   config;
@@ -141,11 +142,13 @@ export default function Hero() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [isRedirectionActive, setIsRedirectionActive] = useState(false);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
   const [selectedPlan, setSelectedPlan] = useState(null); // "starter" | "pro" | "enterprise" | null
   const [selectedPlanId, setSelectedPlanId] = useState(null); // number | null
+  
 
   // --- Login state ---
   const [email, setEmail] = useState("");
@@ -170,6 +173,8 @@ export default function Hero() {
   const [err, setErr] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [registerLoading, setRegisterLoading] = useState(false);
+  // Login Loading Local (para no depender del loading global lento)
+  const [localLoginLoading, setLocalLoginLoading] = useState(false);
 
   // Forgot-password modal
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -210,6 +215,10 @@ export default function Hero() {
     throw err;
   }
 };
+
+
+
+ 
 
 
   // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
@@ -288,21 +297,42 @@ export default function Hero() {
     regPassword === regPassword2;
 
   /* =============== LOGIN =============== */
-  const onLoginSubmit = async (e) => {
+ const onLoginSubmit = async (e) => {
     e.preventDefault();
     setErr("");
     setSuccessMsg("");
+    setLocalLoginLoading(true); // Usamos loading local para feedback visual inmediato
 
     try {
-      await login({ email, password });
-
-      if (selectedPlanId) {
-        await goToStripeCheckout(selectedPlanId);
-        return;
+      // 1. Activamos la intención de redirigir ANTES de login
+      // Si el planId existe, no activamos redirección a /app, sino a stripe
+      if (!selectedPlanId) {
+        setIsRedirectionActive(true); 
       }
 
-      navigate("/app", { replace: true });
+      // 2. Llamamos a login. En cuanto Context haga persistSession,
+      // el useEffect de arriba detectará (auth=true && redirect=true) y navegará.
+      // NO esperamos a que termine la promesa (await) para navegar.
+      const loginPromise = login({ email, password });
+      
+      // Solo esperamos si hay plan seleccionado para hacer el checkout manual
+      if (selectedPlanId) {
+        await loginPromise; // Aquí sí esperamos para asegurar token
+        await goToStripeCheckout(selectedPlanId);
+      } else {
+        // Si no hay plan, el useEffect se encarga.
+        // Capturamos error de la promesa "en segundo plano" por si falla credenciales
+        loginPromise.catch(error => {
+           setIsRedirectionActive(false); // Cancelamos redirección si falla
+           setLocalLoginLoading(false);
+           setErr(getFriendlyErrorMessage(error));
+        });
+      }
+
     } catch (error) {
+      // Catch sincrónico (raro aquí, pero por seguridad)
+      setIsRedirectionActive(false);
+      setLocalLoginLoading(false);
       setErr(getFriendlyErrorMessage(error));
     }
   };
@@ -399,6 +429,7 @@ export default function Hero() {
 
     try {
       setRegisterLoading(true);
+      if(!selectedPlanId) setIsRedirectionActive(true);
 
       const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
       const fullName = `${regNombre} ${regApellidos}`.trim();
@@ -512,6 +543,12 @@ export default function Hero() {
     isPasswordSecure &&
     !registerLoading &&
     emailOk;
+
+    useEffect(() => {
+    if (isAuthenticated && isRedirectionActive) {
+      navigate("/app", { replace: true });
+    }
+  }, [isAuthenticated, isRedirectionActive, navigate]);
 
   /* =============== UI: LOGIN FORM =============== */
   const renderLoginForm = () => (
@@ -1227,6 +1264,7 @@ export default function Hero() {
       element.scrollIntoView({ behavior: "smooth" });
     }
   };
+
 
   return (
     <section

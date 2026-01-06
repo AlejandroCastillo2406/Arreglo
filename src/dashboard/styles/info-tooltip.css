@@ -48,7 +48,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   box-shadow: 0 12px 35px rgba(0,0,0,0.18);
-  font-size: 9px;
+  font-size: 12px;
   text-align: start;
   line-height: 1.35;
 }
@@ -73,11 +73,23 @@
 
 
 
+
+@media (max-width: 768px) {
+    .it-pop-inner {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 8.5px;
+}
+
+
+
 @media (max-width: 480px) {
   .it-pop {
     max-width: calc(100vw - 24px);
     min-width: 200px;
   }
+
 
   
   .it--bottom,
@@ -104,5 +116,6 @@
     white-space: normal;
     overflow-wrap: anywhere;
     word-break: break-word;
+    font-size: 9px;
   }
 }

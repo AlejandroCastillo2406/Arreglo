@@ -5,6 +5,8 @@ import "../styles/main-dashboard.css";
 import Pagination from "../components/Paginacion";
 import RFCHistoricoModal from "../components/RFCHistoricoModal";
 import ExcedentesModal from "../components/ExcedentesModal";
+import PlanExpiredModal from "../components/PlanExpiredModal";
+import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
 import Loader from "../components/Loader";
 import { Link } from "react-router-dom";
@@ -37,9 +39,11 @@ export default function DashboardPage() {
     loadTenantMe,
   } = useAppData();
 
+  const { logout } = useAuth();
   const [page, setPage] = useState(1);
   const [rfcOpen, setRfcOpen] = useState("");
   const [excedentesOpen, setExcedentesOpen] = useState(false);
+  const [planExpiredOpen, setPlanExpiredOpen] = useState(false);
 
   // estado de ordenamiento
   const [sortField, setSortField] = useState("fecha"); // 'rfc' | 'estatus' | 'fecha'
@@ -53,6 +57,22 @@ export default function DashboardPage() {
   useEffect(() => {
     loadTenantMe().catch(() => {});
   }, [loadTenantMe]);
+
+  // ✅ CORRECCIÓN: Validamos usando la propiedad directa en la raíz de tenantMe
+  useEffect(() => {
+    // Verificamos si existe tenantMe y si tiene la fecha de fin en la raíz
+    if (tenantMe && tenantMe.fecha_fin_plan) {
+      const fechaFin = new Date(tenantMe.fecha_fin_plan);
+      const hoy = new Date();
+
+      // Comparamos
+      if (hoy > fechaFin) {
+        setPlanExpiredOpen(true);
+      } else {
+        setPlanExpiredOpen(false);
+      }
+    }
+  }, [tenantMe]);
 
   const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
@@ -468,6 +488,13 @@ export default function DashboardPage() {
         open={!!rfcOpen}
         rfc={rfcOpen}
         onClose={() => setRfcOpen("")}
+      />
+
+     <PlanExpiredModal 
+        open={planExpiredOpen} 
+        planData={tenantMe}
+        onClose={() => setPlanExpiredOpen(false)} 
+        //onCloseSession={logout}
       />
 
       {(statsError || alertasError) && (
