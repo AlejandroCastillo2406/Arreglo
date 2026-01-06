@@ -25,6 +25,21 @@ function statusToBadge(status = "") {
   return { cls: "ax-badge ax-badge--muted", text: status || "Desconocido" };
 }
 
+function fmtSatVersion(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso; // fallback si viene raro
+
+  // Formato corto, bonito y consistente para MX
+  return d.toLocaleString("es-MX", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function DashboardPage() {
   const {
     stats,
@@ -60,12 +75,10 @@ export default function DashboardPage() {
 
   // ✅ CORRECCIÓN: Validamos usando la propiedad directa en la raíz de tenantMe
   useEffect(() => {
-    // Verificamos si existe tenantMe y si tiene la fecha de fin en la raíz
     if (tenantMe && tenantMe.fecha_fin_plan) {
       const fechaFin = new Date(tenantMe.fecha_fin_plan);
       const hoy = new Date();
 
-      // Comparamos
       if (hoy > fechaFin) {
         setPlanExpiredOpen(true);
       } else {
@@ -85,14 +98,24 @@ export default function DashboardPage() {
     proveedores: [],
     totalPages: 1,
   };
+
   const prov = currentPageData.proveedores;
   const totalPages = currentPageData.totalPages;
   const isInitialLoading = alertasLoading && !alertasByPage[page];
 
+  // ✅ NUEVO: version SAT (viene del endpoint /api/v1/tenants/proveedores)
+  // Soporta varios nombres por si el contexto lo mapea distinto.
+  const versionSatRaw =
+    currentPageData.version_sat ||
+    currentPageData.versionSat ||
+    currentPageData?.meta?.version_sat ||
+    null;
+
+  const versionSatLabel = fmtSatVersion(versionSatRaw);
+
   // -------- ORDENAMIENTO DE LA TABLA --------
   const sortedProv = useMemo(() => {
     const copy = [...prov];
-
     const dirFactor = sortDir === "asc" ? 1 : -1;
 
     return copy.sort((a, b) => {
@@ -114,7 +137,6 @@ export default function DashboardPage() {
       va = a.fecha_agregado || "";
       vb = b.fecha_agregado || "";
 
-      // intenta parsear como fecha; si falla, compara strings
       const da = va ? new Date(va) : null;
       const db = vb ? new Date(vb) : null;
 
@@ -128,11 +150,9 @@ export default function DashboardPage() {
   const handleSort = (field) => {
     setSortField((prevField) => {
       if (prevField === field) {
-        // mismo campo → toggle dirección
         setSortDir((prevDir) => (prevDir === "asc" ? "desc" : "asc"));
         return prevField;
       }
-      // nuevo campo → default desc (último primero)
       setSortDir("desc");
       return field;
     });
@@ -321,9 +341,39 @@ export default function DashboardPage() {
 
       {/* Tabla de alertas recientes */}
       <div className="ax-card">
-        <div className="ax-card-header">
-          <h3 className="ax-card-title">Alertas recientes</h3>
+        <div
+          className="ax-card-header"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <h3 className="ax-card-title" style={{ margin: 0 }}>
+            Alertas recientes
+          </h3>
+
+          {/* ✅ NUEVO: versión SAT */}
+          {versionSatLabel && (
+            <span
+              className="ax-badge ax-badge--muted"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 10px",
+                fontSize: 12,
+                whiteSpace: "nowrap",
+              }}
+              title={versionSatRaw}
+            >
+              Version SAT: {versionSatLabel}
+            </span>
+          )}
         </div>
+
         <div className="ax-table-wrap">
           <table className="ax-table">
             <thead>
@@ -378,8 +428,8 @@ export default function DashboardPage() {
                                 resolución/judicial favorable al contribuyente.
                               </div>
                               <div>
-                                <strong>No disponible:</strong>{" "}
-                                No se encontró en la versión o no está disponible.
+                                <strong>No disponible:</strong> No se encontró en
+                                la versión o no está disponible.
                               </div>
                             </div>
                           }
@@ -434,9 +484,7 @@ export default function DashboardPage() {
                               ariaLabel="Qué significa este estatus"
                               placement="top"
                               content={(() => {
-                                const s = String(
-                                  badge.text || ""
-                                ).toLowerCase();
+                                const s = String(badge.text || "").toLowerCase();
 
                                 if (s.includes("definitivo"))
                                   return "Definitivo: el contribuyente está en la lista (69-B). Alto riesgo.";
@@ -446,9 +494,8 @@ export default function DashboardPage() {
                                   return "Desvirtuado: el contribuyente acreditó operaciones; sale del supuesto.";
                                 if (s.includes("sentencia favorable"))
                                   return "Sentencia favorable: resolución/juez a favor del contribuyente.";
-                                if (s.includes("no disponible"))  
-                                  return "No disponible: no se encontro en la version o no esta disponible.";
-
+                                if (s.includes("no disponible"))
+                                  return "No disponible: no se encontró en la versión o no está disponible.";
 
                                 return "No se encontró en la versión o no está disponible";
                               })()}
@@ -490,10 +537,10 @@ export default function DashboardPage() {
         onClose={() => setRfcOpen("")}
       />
 
-     <PlanExpiredModal 
-        open={planExpiredOpen} 
+      <PlanExpiredModal
+        open={planExpiredOpen}
         planData={tenantMe}
-        onClose={() => setPlanExpiredOpen(false)} 
+        onClose={() => setPlanExpiredOpen(false)}
         //onCloseSession={logout}
       />
 

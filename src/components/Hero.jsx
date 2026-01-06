@@ -143,11 +143,10 @@ export default function Hero() {
   const location = useLocation();
 
   const [isRedirectionActive, setIsRedirectionActive] = useState(false);
-  const [stripeLoading, setStripeLoading] = useState(false);
+ 
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
-  const [selectedPlan, setSelectedPlan] = useState(null); // "starter" | "pro" | "enterprise" | null
-  const [selectedPlanId, setSelectedPlanId] = useState(null); // number | null
+  
   
 
   // --- Login state ---
@@ -183,38 +182,7 @@ export default function Hero() {
   const [forgotMsg, setForgotMsg] = useState("");
   const [forgotErr, setForgotErr] = useState("");
 
-  const goToStripeCheckout = async (planId, tokenOverride) => {
-  setStripeLoading(true); // ✅ bloquea UI antes de pedir checkout
 
-  try {
-    const tokenToUse = tokenOverride || accessToken;
-    const url = joinUrl(VITE_APP_BACKEND, `/api/v1/planes/${planId}/checkout`);
-
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${tokenToUse}`,
-      },
-      body: JSON.stringify({}),
-    });
-
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(txt || `No se pudo crear checkout (HTTP ${res.status})`);
-    }
-
-    const data = await res.json().catch(() => ({}));
-    const checkoutUrl = data?.checkout_url;
-    if (!checkoutUrl) throw new Error("El backend no devolvió checkout_url.");
-
-    // ✅ aquí ya redirige y no verás la landing porque el overlay está activo
-    window.location.href = checkoutUrl;
-  } catch (err) {
-    setStripeLoading(false); // ✅ si falla, quita overlay y muestra error
-    throw err;
-  }
-};
 
 
 
@@ -235,49 +203,18 @@ export default function Hero() {
 
   //if (isAuthenticated) return <Navigate to="/app" replace />;
 
-  // ⏱️ Autocerrar errores a los 5 segundos
-  // ⏱️ Autocerrar errores
+ 
   useEffect(() => {
     if (!err) return;
     const t = setTimeout(() => setErr(""), 4000);
     return () => clearTimeout(t);
   }, [err]);
 
-  useEffect(() => {
-  if (!stripeLoading) return;
-  const prev = document.body.style.overflow;
-  document.body.style.overflow = "hidden";
-  return () => {
-    document.body.style.overflow = prev;
-  };
-}, [stripeLoading]);
+
 
  useEffect(() => {
   const params = new URLSearchParams(location.search);
-
-  const planIdParam = params.get("planId"); // numérico
-  const m = params.get("mode"); // login/register
-
-  if (planIdParam) {
-    const n = Number(planIdParam);
-    if (!Number.isNaN(n)) {
-      setSelectedPlanId(n);
-
-      // ✅ Para que vuelva a aparecer en el UI
-      const label = PLAN_LABEL_BY_ID[n] || `plan-${n}`;
-      setSelectedPlan(label);
-
-      setMode("register");
-      setRegisterStep(1);
-      setErr("");
-      setSuccessMsg("");
-      return;
-    }
-  }
-
-  // ✅ si no viene planId, limpia selección
-  setSelectedPlanId(null);
-  setSelectedPlan(null);
+  const m = params.get("mode");
 
   if (m === "register") {
     setMode("register");
@@ -298,44 +235,27 @@ export default function Hero() {
 
   /* =============== LOGIN =============== */
  const onLoginSubmit = async (e) => {
-    e.preventDefault();
-    setErr("");
-    setSuccessMsg("");
-    setLocalLoginLoading(true); // Usamos loading local para feedback visual inmediato
+  e.preventDefault();
+  setErr("");
+  setSuccessMsg("");
+  setLocalLoginLoading(true);
 
-    try {
-      // 1. Activamos la intención de redirigir ANTES de login
-      // Si el planId existe, no activamos redirección a /app, sino a stripe
-      if (!selectedPlanId) {
-        setIsRedirectionActive(true); 
-      }
+  try {
+    setIsRedirectionActive(true);
 
-      // 2. Llamamos a login. En cuanto Context haga persistSession,
-      // el useEffect de arriba detectará (auth=true && redirect=true) y navegará.
-      // NO esperamos a que termine la promesa (await) para navegar.
-      const loginPromise = login({ email, password });
-      
-      // Solo esperamos si hay plan seleccionado para hacer el checkout manual
-      if (selectedPlanId) {
-        await loginPromise; // Aquí sí esperamos para asegurar token
-        await goToStripeCheckout(selectedPlanId);
-      } else {
-        // Si no hay plan, el useEffect se encarga.
-        // Capturamos error de la promesa "en segundo plano" por si falla credenciales
-        loginPromise.catch(error => {
-           setIsRedirectionActive(false); // Cancelamos redirección si falla
-           setLocalLoginLoading(false);
-           setErr(getFriendlyErrorMessage(error));
-        });
-      }
-
-    } catch (error) {
-      // Catch sincrónico (raro aquí, pero por seguridad)
+    const loginPromise = login({ email, password });
+    loginPromise.catch((error) => {
       setIsRedirectionActive(false);
       setLocalLoginLoading(false);
       setErr(getFriendlyErrorMessage(error));
-    }
-  };
+    });
+  } catch (error) {
+    setIsRedirectionActive(false);
+    setLocalLoginLoading(false);
+    setErr(getFriendlyErrorMessage(error));
+  }
+};
+
 
   /* =============== REGISTRO: STEP 1 -> STEP 2 =============== */
   const handleNextRegisterStep = (e) => {
@@ -429,16 +349,12 @@ export default function Hero() {
 
     try {
       setRegisterLoading(true);
-      if(!selectedPlanId) setIsRedirectionActive(true);
+      
 
       const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
       const fullName = `${regNombre} ${regApellidos}`.trim();
 
-      const planIdToSend =
-        selectedPlan && PLAN_ID_MAP[selectedPlan]
-          ? PLAN_ID_MAP[selectedPlan]
-          : DEFAULT_PLAN_ID;
-
+      
       const registerBody = {
         nombre: regNombre,
         apellidos: regApellidos,
@@ -473,11 +389,6 @@ export default function Hero() {
 
       setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
 
-      // ✅ 2) si venías desde Pricing con planId -> checkout Stripe
-      if (selectedPlanId) {
-        await goToStripeCheckout(selectedPlanId, loginRes?.access_token);
-        return; // 👈 importantísimo para que NO haga navigate("/app")
-      }
 
       // ✅ 3) si no hay plan, entra normal al dashboard
       navigate("/app/plan", { replace: true });
@@ -647,23 +558,7 @@ export default function Hero() {
           : onRegisterSubmit
       }
     >
-      {selectedPlan && (
-        <div
-          style={{
-            marginBottom: 10,
-            padding: "8px 10px",
-            borderRadius: 12,
-            background: "rgba(34,197,94,.12)",
-            border: "1px solid rgba(34,197,94,.25)",
-            fontSize: 12,
-            fontWeight: 800,
-            color: "#14532d",
-          }}
-        >
-          Plan seleccionado:{" "}
-          <span style={{ textTransform: "capitalize" }}>{selectedPlan}</span>
-        </div>
-      )}
+      
       <p className="login-subtitle">
         {registerStep === 1
           ? "Crea tu cuenta"
@@ -1389,64 +1284,7 @@ export default function Hero() {
         </aside>
       )}
 
-      {stripeLoading && (
-  <div className="ax-stripe-overlay" role="alert" aria-live="polite">
-    <div className="ax-stripe-card">
-      <div className="ax-spinner" />
-      <div className="ax-stripe-title">Preparando tu pago…</div>
-      <div className="ax-stripe-sub">
-        Estamos creando tu sesión segura en Stripe. No cierres esta ventana.
-      </div>
-    </div>
-
-    <style>{`
-      .ax-stripe-overlay{
-        position:fixed;
-        inset:0;
-        z-index:9999;
-        background: rgba(15,23,42,.78);
-        backdrop-filter: blur(10px);
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        padding: 24px;
-      }
-      .ax-stripe-card{
-        width:100%;
-        max-width: 420px;
-        border-radius: 18px;
-        border: 1px solid rgba(148,163,184,.45);
-        background: rgba(15,23,42,.96);
-        box-shadow: 0 28px 90px rgba(0,0,0,.45);
-        padding: 18px 18px 16px;
-        text-align:center;
-        color:#e5e7eb;
-      }
-      .ax-stripe-title{
-        font-weight: 900;
-        margin-top: 12px;
-        font-size: 1.05rem;
-      }
-      .ax-stripe-sub{
-        margin-top: 6px;
-        font-size: .85rem;
-        color:#9ca3af;
-        line-height: 1.35;
-      }
-      .ax-spinner{
-        width: 44px;
-        height: 44px;
-        border-radius: 999px;
-        border: 4px solid rgba(148,163,184,.35);
-        border-top-color: rgba(163,230,53,.95);
-        margin: 0 auto;
-        animation: axspin .9s linear infinite;
-      }
-      @keyframes axspin { to { transform: rotate(360deg); } }
-    `}</style>
-  </div>
-)}
-
+      
 
       {/* Forgot Password Modal */}
       {showForgotModal && (
