@@ -13,6 +13,10 @@ const {
   VITE_CAMBIAR_PLAN,
   VITE_CANCELAR_PLAN,
   VITE_DETALLE_SUSCRIPCION_ACTUAL,
+
+  // ✅ nuevos
+  VITE_ESTADO_SUSCRIPCION,
+  VITE_REACTIVAR_SUSCRIPCION,
 } = config;
 
 const FREE_PLAN_ID = 5;
@@ -399,6 +403,11 @@ export default function PlanPage() {
 
   const [msg, setMsg] = useState("");
 
+  // ✅ estado de suscripción (cancel_at_period_end / fechas)
+  const [estadoSub, setEstadoSub] = useState(null);
+  const [estadoSubLoading, setEstadoSubLoading] = useState(false);
+  const [estadoSubError, setEstadoSubError] = useState("");
+
   // overlays
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -439,7 +448,7 @@ export default function PlanPage() {
     return () => (document.body.style.overflow = prev);
   }, [checkoutLoading, actionLoading]);
 
-  const err = plansError || myPlanError || "";
+  const err = plansError || myPlanError || estadoSubError || "";
 
   const myPlanId = myPlan?.id ?? null;
   const myPlanPlanId = myPlan?.plan_id ?? myPlanId;
@@ -507,14 +516,30 @@ export default function PlanPage() {
 
   const isExpired = cycle?.status === "Vencido";
 
+  // =========================
+  // ✅ Estado (cancel_at_period_end)
+  // =========================
+  const cancelAtPeriodEnd = !!estadoSub?.cancel_at_period_end;
+  const estadoEndDate = toDateSafe(estadoSub?.fecha_fin) || toDateSafe(myPlan?.fecha_fin_plan) || null;
+  const withinPeriod = estadoEndDate ? new Date().getTime() < estadoEndDate.getTime() : false;
+
+  // ✅ si está cancelado al final del periodo y aún no vence => se debe reactivar (modal confirm + endpoint)
+  const shouldReactivate = cancelAtPeriodEnd && withinPeriod;
+
+  // =========================
+  // Textos / labels
+  // =========================
   const cycleRightText = useMemo(() => {
+    if (shouldReactivate && estadoSub?.fecha_fin) return `Cancelación programada: vence el ${fmtDate(estadoSub.fecha_fin)}`;
     if (!cycle) return "—";
     if (cycle.status === "Vencido") return `Venció el ${fmtDate(myPlan?.fecha_fin_plan)}`;
     return `Renueva el ${fmtDate(myPlan?.fecha_fin_plan)}`;
-  }, [cycle, myPlan?.fecha_fin_plan]);
+  }, [shouldReactivate, estadoSub?.fecha_fin, cycle, myPlan?.fecha_fin_plan]);
 
   const isInitialLoading =
-    (plansLoading && !plansLoaded) || (myPlanLoading && !myPlanLoaded);
+    (plansLoading && !plansLoaded) ||
+    (myPlanLoading && !myPlanLoaded) ||
+    (estadoSubLoading && !estadoSub);
 
   // =========================
   // API helpers
@@ -572,6 +597,40 @@ export default function PlanPage() {
     }
   }
 
+  // ✅ traer estado de suscripción (para cancel_at_period_end)
+  async function fetchEstadoSuscripcion() {
+    if (!VITE_ESTADO_SUSCRIPCION) return null;
+    const url = joinUrl(VITE_APP_BACKEND, VITE_ESTADO_SUSCRIPCION);
+    const res = await authFetch(url, { method: "GET" });
+    if (!res.ok) throw new Error(await parseApiError(res));
+    return res.json().catch(() => null);
+  }
+
+  async function loadEstadoSuscripcion({ force = false } = {}) {
+    if (!VITE_ESTADO_SUSCRIPCION) return;
+    if (estadoSubLoading) return;
+    if (!force && estadoSub) return;
+
+    setEstadoSubError("");
+    setEstadoSubLoading(true);
+    try {
+      const data = await fetchEstadoSuscripcion();
+      setEstadoSub(data || null);
+    } catch (e) {
+      // no rompas UX si falla, pero muestra error
+      setEstadoSubError(e?.message || "No se pudo cargar el estado de suscripción.");
+    } finally {
+      setEstadoSubLoading(false);
+    }
+  }
+
+  // cargar estado al montar o cuando exista token
+  useEffect(() => {
+    if (!accessToken) return;
+    loadEstadoSuscripcion({ force: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
+
   // Stripe return (?stripe=success|cancel)
   useEffect(() => {
     const stripe = searchParams.get("stripe");
@@ -581,6 +640,7 @@ export default function PlanPage() {
       setMsg("");
       await loadPlans({ force: true });
       await loadMyPlan({ force: true });
+      await loadEstadoSuscripcion({ force: true });
 
       if (stripe === "success") {
         await openSubscriptionModal({ title: "Pago completado" });
@@ -641,7 +701,6 @@ export default function PlanPage() {
   async function changePlan(plan) {
     const nuevoPlanId = Number(plan?.id);
 
-    // overlay tipo "procesando"
     setActionTitle("Aplicando cambio de plan…");
     setActionSub("Estamos actualizando tu suscripción. No cierres esta ventana.");
     setActionLoading(true);
@@ -663,6 +722,7 @@ export default function PlanPage() {
 
       await loadMyPlan({ force: true });
       await loadPlans({ force: true });
+      await loadEstadoSuscripcion({ force: true });
 
       await openSubscriptionModal({ title: "Plan actualizado" });
       setMsg("Plan actualizado correctamente.");
@@ -691,6 +751,7 @@ export default function PlanPage() {
 
       await loadMyPlan({ force: true });
       await loadPlans({ force: true });
+      await loadEstadoSuscripcion({ force: true });
 
       await openSubscriptionModal({ title: "Plan cancelado" });
       setMsg("Cancelación procesada.");
@@ -701,8 +762,43 @@ export default function PlanPage() {
     }
   }
 
+  // ✅ reactivar suscripción (cancel_at_period_end=true y aún dentro del periodo)
+  async function reactivateSubscription() {
+    if (!VITE_REACTIVAR_SUSCRIPCION) {
+      setMsg("Falta configurar VITE_REACTIVAR_SUSCRIPCION.");
+      return;
+    }
+
+    setActionTitle("Reactivando suscripción…");
+    setActionSub("Estamos reactivando tu plan. No cierres esta ventana.");
+    setActionLoading(true);
+    setMsg("");
+
+    try {
+      const url = joinUrl(VITE_APP_BACKEND, VITE_REACTIVAR_SUSCRIPCION);
+      const res = await authFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+      if (!res.ok) throw new Error(await parseApiError(res));
+
+      await loadMyPlan({ force: true });
+      await loadPlans({ force: true });
+      await loadEstadoSuscripcion({ force: true });
+
+      await openSubscriptionModal({ title: "Suscripción reactivada" });
+      setMsg("Listo: tu suscripción fue reactivada.");
+    } catch (e) {
+      setMsg(e?.message || "Error al reactivar suscripción.");
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
   // =========================
-  // Confirm workflow (contratar / cambiar)
+  // Confirm workflow (contratar / cambiar / renovar / reactivar)
   // =========================
   function openIntentConfirm({ tone = "default", title, description, confirmText, action }) {
     setIntentTone(tone);
@@ -737,6 +833,51 @@ export default function PlanPage() {
     const chosenIsFree = chosenId === FREE_PLAN_ID;
     const chosenIsCurrent = currentId != null && chosenId === currentId;
 
+    // ✅ si está cancelado al final del periodo y sigue vigente:
+    // - si toca el plan actual => REACTIVAR
+    // - si toca otro plan => CHECKOUT (nueva suscripción)
+    if (shouldReactivate) {
+      if (chosenIsCurrent) {
+        openIntentConfirm({
+          title: "Reactivar suscripción",
+          description: (
+            <div>
+              Tu suscripción está programada para cancelarse al final del periodo.
+              <div style={{ marginTop: 8 }}>
+                <b>Vence:</b> {fmtDate(estadoSub?.fecha_fin)}
+              </div>
+              <div style={{ marginTop: 8, color: "var(--muted)" }}>
+                Al reactivar, tu plan seguirá renovando automáticamente.
+              </div>
+            </div>
+          ),
+          confirmText: "Reactivar",
+          action: async () => reactivateSubscription(),
+        });
+        return;
+      }
+
+      openIntentConfirm({
+        title: "Contratar otro plan",
+        description: (
+          <div>
+            Tienes una cancelación programada al final del periodo actual (vence{" "}
+            <b>{fmtDate(estadoSub?.fecha_fin)}</b>).
+            <div style={{ marginTop: 8 }}>
+              Si continúas, iniciarás una <b>nueva suscripción</b> con el plan <b>{plan?.nombre}</b> por{" "}
+              <b>{moneyMXN(plan?.precio)}</b>/mes.
+            </div>
+            <div style={{ marginTop: 8, color: "var(--muted)" }}>
+              Serás redirigido a Stripe para completar el pago.
+            </div>
+          </div>
+        ),
+        confirmText: "Ir a pago",
+        action: async () => goToStripeCheckout(plan),
+      });
+      return;
+    }
+
     // click plan actual
     if (chosenIsCurrent) {
       if (isExpired && currentId != null && !isFreePlan) {
@@ -757,7 +898,6 @@ export default function PlanPage() {
       } else if (isExpired && isFreePlan) {
         setMsg("Estás en Free. Elige un plan de pago para contratar.");
       } else {
-        // ✅ ahora "ver vigencia" abre modal de suscripción
         await openSubscriptionModal({ title: "Tu suscripción" });
       }
       return;
@@ -808,7 +948,6 @@ export default function PlanPage() {
       return;
     }
 
-    // buscar plan completo para mostrar precio/nombre en confirm
     const current = (Array.isArray(sortedPlans) ? sortedPlans : []).find(
       (p) => Number(p?.id) === Number(myPlanPlanId)
     );
@@ -825,7 +964,8 @@ export default function PlanPage() {
         </div>
       ),
       confirmText: "Renovar",
-      action: async () => goToStripeCheckout(current || { id: myPlanPlanId, nombre: myPlan?.nombre, precio: myPlan?.precio }),
+      action: async () =>
+        goToStripeCheckout(current || { id: myPlanPlanId, nombre: myPlan?.nombre, precio: myPlan?.precio }),
     });
   }
 
@@ -833,7 +973,25 @@ export default function PlanPage() {
     await openSubscriptionModal({ title: "Tu suscripción" });
   }
 
-  // overlays (checkoutLoading ya existe; actionLoading para cambiar/contratar si quisieras; contratar ya usa checkoutLoading)
+  async function handleReactivateFromHero() {
+    openIntentConfirm({
+      title: "Reactivar suscripción",
+      description: (
+        <div>
+          Tu suscripción está programada para cancelarse al final del periodo.
+          <div style={{ marginTop: 8 }}>
+            <b>Vence:</b> {fmtDate(estadoSub?.fecha_fin)}
+          </div>
+          <div style={{ marginTop: 8, color: "var(--muted)" }}>
+            Al reactivar, tu plan seguirá renovando automáticamente.
+          </div>
+        </div>
+      ),
+      confirmText: "Reactivar",
+      action: async () => reactivateSubscription(),
+    });
+  }
+
   const anyOverlay = checkoutLoading || actionLoading;
 
   return (
@@ -861,7 +1019,7 @@ export default function PlanPage() {
         onConfirm={cancelPlan}
       />
 
-      {/* Confirm contratar / cambiar / renovar */}
+      {/* Confirm contratar / cambiar / renovar / reactivar */}
       <ConfirmModal
         open={intentOpen}
         tone={intentTone}
@@ -933,9 +1091,10 @@ export default function PlanPage() {
               setMsg("");
               await loadPlans({ force: true });
               await loadMyPlan({ force: true });
+              await loadEstadoSuscripcion({ force: true });
               setMsg("Planes actualizados.");
             }}
-            disabled={plansLoading || myPlanLoading || anyOverlay || cancelLoading || intentLoading}
+            disabled={plansLoading || myPlanLoading || estadoSubLoading || anyOverlay || cancelLoading || intentLoading}
             title="Recargar"
           >
             ↻
@@ -956,6 +1115,9 @@ export default function PlanPage() {
                   {myPlanLoading ? "Cargando…" : isExpired ? "Vencido" : "Activo"}
                 </span>
                 {!!myPlanPlanId && <span className="pp-pill">Plan actual</span>}
+
+                {/* ✅ badge extra si está cancelado al fin del periodo */}
+                {shouldReactivate ? <span className="pp-pill pp-pill--warn">Cancelación programada</span> : null}
               </div>
 
               <div className="pp-myhero-name">{myPlanLoading ? "Cargando…" : myPlan?.nombre || "—"}</div>
@@ -967,7 +1129,7 @@ export default function PlanPage() {
                     <div className="pp-cycle-left">
                       <div className="pp-cycle-title">Estado de ciclo</div>
                       <div className="pp-cycle-sub">
-                        {cycle?.status || "—"}
+                        {shouldReactivate ? "Cancelado al final del periodo" : cycle?.status || "—"}
                         {cycle && cycle.status !== "Vencido" ? <span className="pp-cycle-dot" aria-hidden /> : null}
                         {cycle && cycle.status !== "Vencido" ? (
                           <span className="pp-cycle-sub2">
@@ -985,7 +1147,13 @@ export default function PlanPage() {
                     </div>
                   </div>
 
-                  <div className="pp-progress" role="progressbar" aria-valuenow={Math.round(cycle?.pct ?? 0)} aria-valuemin={0} aria-valuemax={100}>
+                  <div
+                    className="pp-progress"
+                    role="progressbar"
+                    aria-valuenow={Math.round(cycle?.pct ?? 0)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
                     <div className="pp-progress-bar" style={{ width: `${cycle?.pctVisual ?? 0}%` }} />
                   </div>
 
@@ -1004,7 +1172,6 @@ export default function PlanPage() {
               </div>
 
               <div className="pp-myhero-actions">
-                {/* ✅ ahora "ver vigencia" abre modal */}
                 <button
                   className="pp-btn pp-btn--ghost"
                   type="button"
@@ -1014,6 +1181,19 @@ export default function PlanPage() {
                   Ver suscripción
                 </button>
 
+                {/* ✅ si está cancelado al final del periodo y sigue vigente => REACTIVAR */}
+                {shouldReactivate ? (
+                  <button
+                    className="pp-btn pp-btn--primary"
+                    type="button"
+                    disabled={myPlanLoading || anyOverlay || cancelLoading || intentLoading}
+                    onClick={handleReactivateFromHero}
+                  >
+                    Reactivar suscripción
+                  </button>
+                ) : null}
+
+                {/* renovar sólo si vencido y NO free */}
                 {isExpired && !isFreePlan ? (
                   <button
                     className="pp-btn pp-btn--primary"
@@ -1025,7 +1205,8 @@ export default function PlanPage() {
                   </button>
                 ) : null}
 
-                {Number(myPlanPlanId) !== FREE_PLAN_ID && (
+                {/* cancelar: si ya está cancelado al fin de ciclo, mejor no mostrar botón peligro */}
+                {Number(myPlanPlanId) !== FREE_PLAN_ID && !shouldReactivate ? (
                   <button
                     className="pp-btn pp-btn--danger"
                     type="button"
@@ -1034,8 +1215,15 @@ export default function PlanPage() {
                   >
                     Cancelar plan
                   </button>
-                )}
+                ) : null}
               </div>
+
+              {/* ✅ mini hint premium cuando hay cancelación programada */}
+              {shouldReactivate ? (
+                <div style={{ marginTop: 10, fontSize: 12, color: "var(--muted)", lineHeight: 1.35 }}>
+                  Tu plan seguirá activo hasta <b>{fmtDate(estadoSub?.fecha_fin)}</b>. Reactiva para evitar que se cancele.
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1070,7 +1258,8 @@ export default function PlanPage() {
           <div>
             <h3>Planes disponibles</h3>
             <p>
-              En <b>Free</b> → Checkout. Si ya pagas → Cambiar plan. Antes de ejecutar, te pedimos confirmación.
+              Free → Checkout. Si ya pagas → Cambiar plan. Si tienes cancelación programada → Reactivar (plan actual) o
+              Contratar otro (checkout).
             </p>
           </div>
         </div>
@@ -1087,10 +1276,15 @@ export default function PlanPage() {
             const inactive = plan?.activo === false;
             const isPopular = popularPlanId != null && plan?.id === popularPlanId;
 
+            // ✅ CTA actualizado: reactivar vs contratar otro vs lógica normal
             const ctaLabel = isCurrent
-              ? isExpired && !isFreePlan
+              ? shouldReactivate
+                ? "Reactivar"
+                : isExpired && !isFreePlan
                 ? "Renovar plan"
                 : "Plan actual"
+              : shouldReactivate
+              ? "Contratar otro"
               : isFreePlan
               ? Number(plan?.id) === FREE_PLAN_ID
                 ? "Plan actual"
@@ -1111,6 +1305,7 @@ export default function PlanPage() {
                   {isPopular && <div className="pp-badge">Más popular</div>}
                   {isCurrent && <div className="pp-badge pp-badge--green">Actual</div>}
                   {inactive && <div className="pp-badge pp-badge--muted">No disponible</div>}
+                  {isCurrent && shouldReactivate ? <div className="pp-badge pp-badge--warn">Reactivar</div> : null}
                 </div>
 
                 <header className="pp-card-hd">
@@ -1142,7 +1337,7 @@ export default function PlanPage() {
                     type="button"
                     disabled={inactive || myPlanLoading || anyOverlay || cancelLoading || intentLoading}
                     onClick={() => handleChoosePlan(plan)}
-                    style={isCurrent && !(isExpired && !isFreePlan) ? { background: "var(--dark)", color: "#fff" } : undefined}
+                    style={isCurrent && !(isExpired && !isFreePlan) && !shouldReactivate ? { background: "var(--dark)", color: "#fff" } : undefined}
                   >
                     {anyOverlay ? "Procesando…" : ctaLabel}
                   </button>
@@ -1187,11 +1382,7 @@ export default function PlanPage() {
                         return (
                           <td key={p?.id} className={isActiveCol ? "is-active" : ""}>
                             {isBool ? (
-                              value ? (
-                                <span className="pp-comp-check">✓</span>
-                              ) : (
-                                <span className="pp-comp-dash">—</span>
-                              )
+                              value ? <span className="pp-comp-check">✓</span> : <span className="pp-comp-dash">—</span>
                             ) : (
                               value ?? "—"
                             )}
@@ -1201,7 +1392,6 @@ export default function PlanPage() {
                     </tr>
                   ))}
                 </tbody>
-
               </table>
             </div>
 
