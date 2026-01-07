@@ -36,7 +36,7 @@ export default function InfoTooltip({
     }
   }, [placement]);
 
-  // cerrar al click afuera / ESC
+  
   useEffect(() => {
     if (!open) return;
 

@@ -353,10 +353,19 @@ useEffect(() => {
 
       const data = await res.json();
 
-      const pageInfo = {
-        proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
-        totalPages: data?.total_paginas ?? 1,
-      };
+     const pageInfo = {
+  proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
+  totalPages: data?.total_paginas ?? 1,
+
+  // ✅ NUEVO: versión SAT para mostrar en Dashboard
+  version_sat: data?.version_sat || null,
+
+  // (opcional) por si luego lo quieres usar
+  total: data?.total ?? 0,
+  pagina: data?.pagina ?? page,
+  por_pagina: data?.por_pagina ?? null,
+};
+
 
       setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
       return pageInfo;
