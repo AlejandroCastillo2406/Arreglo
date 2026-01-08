@@ -375,7 +375,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="ax-table-wrap">
-          <table className="ax-table">
+          <table className="ax-table ax-table--dashboard">
             <thead>
               <tr>
                 <th>

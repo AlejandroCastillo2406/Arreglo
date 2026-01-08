@@ -1,5 +1,5 @@
-// axfiis-front/src/dashboard/pages/PlanPage.jsx
-import React, { useEffect, useMemo, useState } from "react";
+// src/pages/PlanPage.jsx
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import "../styles/plans.css";
 import { useAppData } from "../context/AppDataContext";
@@ -13,10 +13,9 @@ const {
   VITE_CAMBIAR_PLAN,
   VITE_CANCELAR_PLAN,
   VITE_DETALLE_SUSCRIPCION_ACTUAL,
-
-  // ✅ nuevos
   VITE_ESTADO_SUSCRIPCION,
   VITE_REACTIVAR_SUSCRIPCION,
+  VITE_METODO_PAGO,
 } = config;
 
 const FREE_PLAN_ID = 5;
@@ -137,13 +136,11 @@ function pillToneClass(tone) {
 
 function SubscriptionDetailModal({ open, onClose, detail, title = "Detalle de suscripción" }) {
   if (!open) return null;
-
   const status = badgeStatusLabel(detail?.suscripcion?.status);
 
   return (
     <div className="ax-modal ax-modal--open" aria-modal="true" role="dialog">
       <div className="ax-modal-backdrop" onClick={onClose} />
-
       <div
         className="ax-modal-dialog"
         style={{
@@ -322,7 +319,6 @@ function SubscriptionDetailModal({ open, onClose, detail, title = "Detalle de su
   );
 }
 
-/** Overlay premium tipo "creando sesión" reutilizable */
 function ActionOverlay({ open, title = "Procesando…", subtitle = "No cierres esta ventana." }) {
   if (!open) return null;
   return (
@@ -403,43 +399,44 @@ export default function PlanPage() {
 
   const [msg, setMsg] = useState("");
 
-  // ✅ estado de suscripción (cancel_at_period_end / fechas)
   const [estadoSub, setEstadoSub] = useState(null);
   const [estadoSubLoading, setEstadoSubLoading] = useState(false);
   const [estadoSubError, setEstadoSubError] = useState("");
 
-  // overlays
+  const [payUrlLoading, setPayUrlLoading] = useState(false);
+
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionTitle, setActionTitle] = useState("Procesando…");
   const [actionSub, setActionSub] = useState("No cierres esta ventana.");
 
-  // confirm modals
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelLoading, setCancelLoading] = useState(false);
 
   const [intentOpen, setIntentOpen] = useState(false);
   const [intentLoading, setIntentLoading] = useState(false);
-  const [intentTone, setIntentTone] = useState("default"); // "default" | "danger"
+  const [intentTone, setIntentTone] = useState("default");
   const [intentTitle, setIntentTitle] = useState("Confirmar");
   const [intentDesc, setIntentDesc] = useState(null);
   const [intentConfirmText, setIntentConfirmText] = useState("Continuar");
-  const [pendingAction, setPendingAction] = useState(null); // () => Promise<void>
+  const [pendingAction, setPendingAction] = useState(null);
 
-  // modal detalle suscripción
   const [subModalOpen, setSubModalOpen] = useState(false);
   const [subModalTitle, setSubModalTitle] = useState("Detalle de suscripción");
-  const [subModalLoading, setSubModalLoading] = useState(false);
   const [subModalError, setSubModalError] = useState("");
   const [subModalDetail, setSubModalDetail] = useState(null);
 
+  const mountedRef = useRef(false);
+
   useEffect(() => {
+    if (mountedRef.current) return;
+    mountedRef.current = true;
+
     if (!plansLoaded && !plansLoading) loadPlans();
     if (!myPlanLoaded && !myPlanLoading) loadMyPlan();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // bloquear scroll si overlay
   useEffect(() => {
     const anyOverlay = checkoutLoading || actionLoading;
     if (!anyOverlay) return;
@@ -451,9 +448,9 @@ export default function PlanPage() {
   const err = plansError || myPlanError || estadoSubError || "";
 
   const myPlanId = myPlan?.id ?? null;
-  const myPlanPlanId = myPlan?.plan_id ?? myPlanId;
-
+  const myPlanPlanId = myPlan?.plan_id ?? myPlanId; // backend inconsistency safe fallback
   const isFreePlan = Number(myPlanPlanId) === FREE_PLAN_ID;
+  const isEditableBilling = !isFreePlan;
 
   const sortedPlans = useMemo(() => {
     const arr = Array.isArray(plans) ? [...plans] : [];
@@ -473,40 +470,6 @@ export default function PlanPage() {
     return flagged?.id ?? null;
   }, [sortedPlans]);
 
-  const activeCompareId = useMemo(() => {
-    if (myPlanId) return myPlanId;
-    if (popularPlanId) return popularPlanId;
-    return sortedPlans?.[0]?.id ?? null;
-  }, [myPlanId, popularPlanId, sortedPlans]);
-
-  const comparePlans = useMemo(() => {
-    return (Array.isArray(sortedPlans) ? sortedPlans : []).filter(Boolean).slice(0, 6);
-  }, [sortedPlans]);
-
-  const comparisonRows = useMemo(() => {
-    const val = (p, key, fallback = "—") => {
-      const v = p?.[key];
-      return v === null || v === undefined || v === "" ? fallback : v;
-    };
-
-    const makeRow = (label, getter) => {
-      const row = { label };
-      for (const p of comparePlans) row[p.id] = getter(p);
-      return row;
-    };
-
-    return [
-      makeRow("Precio / mes", (p) => moneyMXN(p?.precio)),
-      makeRow("Usuarios", (p) => val(p, "limite_usuarios")),
-      makeRow("Proveedores", (p) => val(p, "limite_proveedores")),
-      makeRow("Conciliación automática", (p) => !!p?.conciliacion_automatica),
-      makeRow("API & Webhooks", (p) => val(p, "api_webhooks", false)),
-      makeRow("Histórico fiscal", (p) => val(p, "historico_meses", "—")),
-    ];
-  }, [comparePlans]);
-
-  const showCompare = comparePlans.length >= 2;
-
   const cycle = useMemo(() => {
     return cycleMeta({
       startISO: myPlan?.fecha_inicio_plan,
@@ -516,34 +479,26 @@ export default function PlanPage() {
 
   const isExpired = cycle?.status === "Vencido";
 
-  // =========================
-  // ✅ Estado (cancel_at_period_end)
-  // =========================
+  // cancelación programada / reactivación
   const cancelAtPeriodEnd = !!estadoSub?.cancel_at_period_end;
-  const estadoEndDate = toDateSafe(estadoSub?.fecha_fin) || toDateSafe(myPlan?.fecha_fin_plan) || null;
-  const withinPeriod = estadoEndDate ? new Date().getTime() < estadoEndDate.getTime() : false;
 
-  // ✅ si está cancelado al final del periodo y aún no vence => se debe reactivar (modal confirm + endpoint)
+  const endISOForCancel = estadoSub?.fecha_fin || myPlan?.fecha_fin_plan;
+  const estadoEndDate = toDateSafe(endISOForCancel) || null;
+
+  const withinPeriod = estadoEndDate ? new Date().getTime() < estadoEndDate.getTime() : false;
   const shouldReactivate = cancelAtPeriodEnd && withinPeriod;
 
-  // =========================
-  // Textos / labels
-  // =========================
   const cycleRightText = useMemo(() => {
-    if (shouldReactivate && estadoSub?.fecha_fin) return `Cancelación programada: vence el ${fmtDate(estadoSub.fecha_fin)}`;
+    if (shouldReactivate && endISOForCancel) return `Cancelación programada: vence el ${fmtDate(endISOForCancel)}`;
     if (!cycle) return "—";
     if (cycle.status === "Vencido") return `Venció el ${fmtDate(myPlan?.fecha_fin_plan)}`;
     return `Renueva el ${fmtDate(myPlan?.fecha_fin_plan)}`;
-  }, [shouldReactivate, estadoSub?.fecha_fin, cycle, myPlan?.fecha_fin_plan]);
+  }, [shouldReactivate, endISOForCancel, cycle, myPlan?.fecha_fin_plan]);
 
-  const isInitialLoading =
-    (plansLoading && !plansLoaded) ||
-    (myPlanLoading && !myPlanLoaded) ||
-    (estadoSubLoading && !estadoSub);
+  // Loader inicial SOLO si no hay data usable aún
+  const hasInitialData = (plansLoaded && Array.isArray(plans)) || !!myPlanLoaded;
+  const isInitialLoading = !hasInitialData && ((plansLoading && !plansLoaded) || (myPlanLoading && !myPlanLoaded));
 
-  // =========================
-  // API helpers
-  // =========================
   async function authFetch(url, { method = "GET", headers = {}, body, signal } = {}) {
     if (!accessToken) throw new Error("Sesión no válida. Inicia sesión nuevamente.");
     return fetch(url, {
@@ -572,6 +527,33 @@ export default function PlanPage() {
     const s = String(msgRaw || "").toLowerCase();
     return s.includes("suscripción activa") || s.includes("suscripcion activa");
   }
+  function warmDowngradeToFreeMessage({ endISO }) {
+    return (
+      <div>
+        Entiendo 💛. Si quieres bajar a <b>Free</b>, primero necesitamos <b>cancelar tu suscripción actual</b>.
+        <div style={{ marginTop: 10 }}>
+          Tu plan seguirá activo hasta el final de tu ciclo{" "}
+          {endISO ? (
+            <>
+              (<b>{fmtDate(endISO)}</b>)
+            </>
+          ) : (
+            "(fecha no disponible)"
+          )}
+          .
+        </div>
+
+        <div style={{ marginTop: 10, color: "var(--muted)" }}>
+          Al terminar el periodo, tu cuenta pasará automáticamente a <b>Free</b> y{" "}
+          <b>se desactivarán los RFCs restantes</b> (y las funciones premium asociadas).
+        </div>
+
+        <div style={{ marginTop: 10 }}>
+          Si deseas continuar, toca <b>Cancelar plan</b>.
+        </div>
+      </div>
+    );
+  }
 
   async function fetchSubscriptionDetail() {
     const url = joinUrl(VITE_APP_BACKEND, VITE_DETALLE_SUSCRIPCION_ACTUAL);
@@ -584,7 +566,6 @@ export default function PlanPage() {
     setSubModalTitle(title || "Detalle de suscripción");
     setSubModalError("");
     setSubModalDetail(null);
-    setSubModalLoading(true);
     setSubModalOpen(true);
 
     try {
@@ -592,12 +573,9 @@ export default function PlanPage() {
       setSubModalDetail(data);
     } catch (e) {
       setSubModalError(e?.message || "Error al cargar detalle.");
-    } finally {
-      setSubModalLoading(false);
     }
   }
 
-  // ✅ traer estado de suscripción (para cancel_at_period_end)
   async function fetchEstadoSuscripcion() {
     if (!VITE_ESTADO_SUSCRIPCION) return null;
     const url = joinUrl(VITE_APP_BACKEND, VITE_ESTADO_SUSCRIPCION);
@@ -617,21 +595,20 @@ export default function PlanPage() {
       const data = await fetchEstadoSuscripcion();
       setEstadoSub(data || null);
     } catch (e) {
-      // no rompas UX si falla, pero muestra error
       setEstadoSubError(e?.message || "No se pudo cargar el estado de suscripción.");
     } finally {
       setEstadoSubLoading(false);
     }
   }
 
-  // cargar estado al montar o cuando exista token
+  // no cargar estadoSuscripcion en FREE
   useEffect(() => {
     if (!accessToken) return;
+    if (isFreePlan) return;
     loadEstadoSuscripcion({ force: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken]);
+  }, [accessToken, isFreePlan]);
 
-  // Stripe return (?stripe=success|cancel)
   useEffect(() => {
     const stripe = searchParams.get("stripe");
     if (!stripe) return;
@@ -640,7 +617,7 @@ export default function PlanPage() {
       setMsg("");
       await loadPlans({ force: true });
       await loadMyPlan({ force: true });
-      await loadEstadoSuscripcion({ force: true });
+      if (!isFreePlan) await loadEstadoSuscripcion({ force: true });
 
       if (stripe === "success") {
         await openSubscriptionModal({ title: "Pago completado" });
@@ -656,11 +633,8 @@ export default function PlanPage() {
     })();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, isFreePlan]);
 
-  // =========================
-  // Actions
-  // =========================
   async function goToStripeCheckout(plan) {
     const planId = Number(plan?.id);
     setCheckoutLoading(true);
@@ -707,10 +681,7 @@ export default function PlanPage() {
 
     setMsg("");
     try {
-      const url = joinUrl(
-        VITE_APP_BACKEND,
-        `${VITE_CAMBIAR_PLAN}?nuevo_plan_id=${encodeURIComponent(nuevoPlanId)}`
-      );
+      const url = joinUrl(VITE_APP_BACKEND, `${VITE_CAMBIAR_PLAN}?nuevo_plan_id=${encodeURIComponent(nuevoPlanId)}`);
 
       const res = await authFetch(url, {
         method: "POST",
@@ -722,7 +693,7 @@ export default function PlanPage() {
 
       await loadMyPlan({ force: true });
       await loadPlans({ force: true });
-      await loadEstadoSuscripcion({ force: true });
+      if (!isFreePlan) await loadEstadoSuscripcion({ force: true });
 
       await openSubscriptionModal({ title: "Plan actualizado" });
       setMsg("Plan actualizado correctamente.");
@@ -751,7 +722,7 @@ export default function PlanPage() {
 
       await loadMyPlan({ force: true });
       await loadPlans({ force: true });
-      await loadEstadoSuscripcion({ force: true });
+      if (!isFreePlan) await loadEstadoSuscripcion({ force: true });
 
       await openSubscriptionModal({ title: "Plan cancelado" });
       setMsg("Cancelación procesada.");
@@ -762,7 +733,6 @@ export default function PlanPage() {
     }
   }
 
-  // ✅ reactivar suscripción (cancel_at_period_end=true y aún dentro del periodo)
   async function reactivateSubscription() {
     if (!VITE_REACTIVAR_SUSCRIPCION) {
       setMsg("Falta configurar VITE_REACTIVAR_SUSCRIPCION.");
@@ -786,7 +756,7 @@ export default function PlanPage() {
 
       await loadMyPlan({ force: true });
       await loadPlans({ force: true });
-      await loadEstadoSuscripcion({ force: true });
+      if (!isFreePlan) await loadEstadoSuscripcion({ force: true });
 
       await openSubscriptionModal({ title: "Suscripción reactivada" });
       setMsg("Listo: tu suscripción fue reactivada.");
@@ -797,9 +767,33 @@ export default function PlanPage() {
     }
   }
 
-  // =========================
-  // Confirm workflow (contratar / cambiar / renovar / reactivar)
-  // =========================
+  // se queda POST (editar método)
+  async function openPaymentMethodPortal() {
+    if (!VITE_METODO_PAGO) {
+      setMsg("Falta configurar VITE_METODO_PAGO.");
+      return;
+    }
+    if (payUrlLoading) return;
+
+    setPayUrlLoading(true);
+    setMsg("");
+    try {
+      const url = joinUrl(VITE_APP_BACKEND, VITE_METODO_PAGO);
+      const res = await authFetch(url, { method: "POST" });
+      if (!res.ok) throw new Error(await parseApiError(res));
+
+      const data = await res.json().catch(() => ({}));
+      const portalUrl = data?.url || data?.portal_url || data?.stripe_url || data?.link;
+      if (!portalUrl) throw new Error("El backend no devolvió una URL para editar el método de pago.");
+
+      window.open(portalUrl, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setMsg(e?.message || "Error al abrir el portal de método de pago.");
+    } finally {
+      setPayUrlLoading(false);
+    }
+  }
+
   function openIntentConfirm({ tone = "default", title, description, confirmText, action }) {
     setIntentTone(tone);
     setIntentTitle(title);
@@ -820,9 +814,6 @@ export default function PlanPage() {
     }
   }
 
-  // =========================
-  // UI actions
-  // =========================
   async function handleChoosePlan(plan) {
     if (!plan?.id) return;
     if (plan?.activo === false) return;
@@ -832,37 +823,59 @@ export default function PlanPage() {
 
     const chosenIsFree = chosenId === FREE_PLAN_ID;
     const chosenIsCurrent = currentId != null && chosenId === currentId;
+    // 🚫 Regla: si ya estás en un plan de pago, NO puedes bajar a Free directamente.
+    // Debes cancelar y esperar al fin del periodo.
+    if (!isFreePlan && chosenIsFree) {
+      // Si ya hay cancelación programada, solo avisamos que espere
+      if (shouldReactivate) {
+        setMsg(
+          `Ya tienes una cancelación programada. Tu cuenta pasará a Free cuando termine el ciclo (${fmtDate(
+            endISOForCancel
+          )}). En ese momento se desactivarán los RFCs restantes.`
+        );
+        return;
+      }
 
-    // ✅ si está cancelado al final del periodo y sigue vigente:
-    // - si toca el plan actual => REACTIVAR
-    // - si toca otro plan => CHECKOUT (nueva suscripción)
+      // Si NO hay cancelación programada, proponemos cancelar
+      openIntentConfirm({
+        tone: "warn",
+        title: "Bajar a Free",
+        description: warmDowngradeToFreeMessage({ endISO: endISOForCancel }),
+        confirmText: "Cancelar plan",
+        action: async () => cancelPlan(),
+      });
+      return;
+    }
+
+
+    // si hay cancelación programada:
     if (shouldReactivate) {
       if (chosenIsCurrent) {
         openIntentConfirm({
-          title: "Reactivar suscripción",
+          title: "Reactivar plan",
           description: (
             <div>
               Tu suscripción está programada para cancelarse al final del periodo.
               <div style={{ marginTop: 8 }}>
-                <b>Vence:</b> {fmtDate(estadoSub?.fecha_fin)}
+                <b>Vence:</b> {fmtDate(endISOForCancel)}
               </div>
               <div style={{ marginTop: 8, color: "var(--muted)" }}>
                 Al reactivar, tu plan seguirá renovando automáticamente.
               </div>
             </div>
           ),
-          confirmText: "Reactivar",
+          confirmText: "Reactivar plan",
           action: async () => reactivateSubscription(),
         });
         return;
       }
 
+      // si NO eres free, esto es “cambiar plan” vía checkout
       openIntentConfirm({
-        title: "Contratar otro plan",
+        title: "Cambiar plan",
         description: (
           <div>
-            Tienes una cancelación programada al final del periodo actual (vence{" "}
-            <b>{fmtDate(estadoSub?.fecha_fin)}</b>).
+            Tienes una cancelación programada al final del periodo actual (vence <b>{fmtDate(endISOForCancel)}</b>).
             <div style={{ marginTop: 8 }}>
               Si continúas, iniciarás una <b>nueva suscripción</b> con el plan <b>{plan?.nombre}</b> por{" "}
               <b>{moneyMXN(plan?.precio)}</b>/mes.
@@ -878,7 +891,7 @@ export default function PlanPage() {
       return;
     }
 
-    // click plan actual
+    // si eliges tu plan actual:
     if (chosenIsCurrent) {
       if (isExpired && currentId != null && !isFreePlan) {
         openIntentConfirm({
@@ -898,19 +911,18 @@ export default function PlanPage() {
       } else if (isExpired && isFreePlan) {
         setMsg("Estás en Free. Elige un plan de pago para contratar.");
       } else {
-        await openSubscriptionModal({ title: "Tu suscripción" });
+        if (!isFreePlan) await openSubscriptionModal({ title: "Tu suscripción" });
       }
       return;
     }
 
-    // si estoy en free y elijo pago => checkout
+    // si estás en FREE y eliges un plan de pago:
     if (isFreePlan && !chosenIsFree) {
       openIntentConfirm({
         title: "Confirmar contratación",
         description: (
           <div>
-            Contratarás el plan <b>{plan?.nombre}</b> con cobro mensual de{" "}
-            <b>{moneyMXN(plan?.precio)}</b>.
+            Contratarás el plan <b>{plan?.nombre}</b> con cobro mensual de <b>{moneyMXN(plan?.precio)}</b>.
             <div style={{ marginTop: 8, color: "var(--muted)" }}>
               Serás redirigido a Stripe para completar el pago.
             </div>
@@ -922,7 +934,7 @@ export default function PlanPage() {
       return;
     }
 
-    // si ya pago y elijo otro => cambiar plan (confirm)
+    // si NO eres free y eliges otro: “Cambiar plan”
     openIntentConfirm({
       title: "Confirmar cambio de plan",
       description: (
@@ -948,19 +960,15 @@ export default function PlanPage() {
       return;
     }
 
-    const current = (Array.isArray(sortedPlans) ? sortedPlans : []).find(
-      (p) => Number(p?.id) === Number(myPlanPlanId)
-    );
+    const current = (Array.isArray(sortedPlans) ? sortedPlans : []).find((p) => Number(p?.id) === Number(myPlanPlanId));
 
     openIntentConfirm({
       title: "Renovar plan",
       description: (
         <div>
-          Se generará un cobro mensual para el plan <b>{current?.nombre || myPlan?.nombre || "actual"}</b>{" "}
-          por <b>{moneyMXN(current?.precio ?? myPlan?.precio)}</b>.
-          <div style={{ marginTop: 8, color: "var(--muted)" }}>
-            Serás redirigido a Stripe para completar el pago.
-          </div>
+          Se generará un cobro mensual para el plan <b>{current?.nombre || myPlan?.nombre || "actual"}</b> por{" "}
+          <b>{moneyMXN(current?.precio ?? myPlan?.precio)}</b>.
+          <div style={{ marginTop: 8, color: "var(--muted)" }}>Serás redirigido a Stripe para completar el pago.</div>
         </div>
       ),
       confirmText: "Renovar",
@@ -970,233 +978,334 @@ export default function PlanPage() {
   }
 
   async function handleOpenSubscription() {
+    if (isFreePlan) return;
     await openSubscriptionModal({ title: "Tu suscripción" });
   }
 
   async function handleReactivateFromHero() {
     openIntentConfirm({
-      title: "Reactivar suscripción",
+      title: "Reactivar plan",
       description: (
         <div>
           Tu suscripción está programada para cancelarse al final del periodo.
           <div style={{ marginTop: 8 }}>
-            <b>Vence:</b> {fmtDate(estadoSub?.fecha_fin)}
+            <b>Vence:</b> {fmtDate(endISOForCancel)}
           </div>
           <div style={{ marginTop: 8, color: "var(--muted)" }}>
             Al reactivar, tu plan seguirá renovando automáticamente.
           </div>
         </div>
       ),
-      confirmText: "Reactivar",
+      confirmText: "Reactivar plan",
       action: async () => reactivateSubscription(),
     });
   }
 
   const anyOverlay = checkoutLoading || actionLoading;
 
+  // highlight en comparativa: usar plan_id
+  const activeCompareId = useMemo(() => {
+    if (myPlanPlanId) return Number(myPlanPlanId);
+    if (popularPlanId) return Number(popularPlanId);
+    return sortedPlans?.[0]?.id ?? null;
+  }, [myPlanPlanId, popularPlanId, sortedPlans]);
+
+  const comparePlans = useMemo(() => {
+    return (Array.isArray(sortedPlans) ? sortedPlans : []).filter(Boolean).slice(0, 6);
+  }, [sortedPlans]);
+
+  const showCompare = comparePlans.length >= 2;
+
+  const comparisonRows = useMemo(() => {
+    const val = (p, key, fallback = "—") => {
+      const v = p?.[key];
+      return v === null || v === undefined || v === "" ? fallback : v;
+    };
+
+    const makeRow = (label, getter) => {
+      const row = { label };
+      for (const p of comparePlans) row[p.id] = getter(p);
+      return row;
+    };
+
+    return [
+      makeRow("Precio / mes", (p) => moneyMXN(p?.precio)),
+      makeRow("Usuarios", (p) => val(p, "limite_usuarios")),
+      makeRow("Proveedores", (p) => val(p, "limite_proveedores")),
+      makeRow("Conciliación automática", (p) => !!p?.conciliacion_automatica),
+      makeRow("API & Webhooks", (p) => val(p, "api_webhooks", false)),
+      makeRow("Histórico fiscal", (p) => val(p, "historico_meses", "—")),
+    ];
+  }, [comparePlans]);
+  const lockScroll =
+  checkoutLoading ||
+  actionLoading ||
+  cancelOpen ||
+  intentOpen ||
+  subModalOpen;
+
+useEffect(() => {
+  if (!lockScroll) return;
+
+  const body = document.body;
+  const html = document.documentElement;
+
+  const prevBodyOverflow = body.style.overflow;
+  const prevHtmlOverflow = html.style.overflow;
+  const prevBodyPaddingRight = body.style.paddingRight;
+
+  const scrollBarW = window.innerWidth - html.clientWidth;
+
+  body.style.overflow = "hidden";
+  html.style.overflow = "hidden";
+  if (scrollBarW > 0) body.style.paddingRight = `${scrollBarW}px`;
+
+  return () => {
+    body.style.overflow = prevBodyOverflow;
+    html.style.overflow = prevHtmlOverflow;
+    body.style.paddingRight = prevBodyPaddingRight;
+  };
+}, [lockScroll]);
+
+// seguro al desmontar
+useEffect(() => {
+  return () => {
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
+    document.body.style.paddingRight = "";
+  };
+}, []);
+
   return (
-    <section className="pp-wrap pp-wrap--dash pp-premium">
-      {isInitialLoading && <FullPageLoader text="Cargando información de planes…" />}
+    <div className="ax-content" style={{ paddingLeft: 0, paddingTop: 0 }}>
+      <section className="pp-wrap--dash pp-premium">
+        {isInitialLoading && <FullPageLoader text="Cargando información de planes…" />}
 
-      {/* Confirm cancelar */}
-      <ConfirmModal
-        open={cancelOpen}
-        tone="danger"
-        title="Cancelar plan"
-        description={
-          <div>
-            Vas a cancelar tu suscripción.
-            <div style={{ marginTop: 8 }}>
-              <b>¿Deseas continuar?</b>
-            </div>
-          </div>
-        }
-        confirmText="Sí, cancelar"
-        cancelText="No, volver"
-        loading={cancelLoading}
-        disabled={anyOverlay || intentLoading}
-        onClose={() => (cancelLoading ? null : setCancelOpen(false))}
-        onConfirm={cancelPlan}
-      />
-
-      {/* Confirm contratar / cambiar / renovar / reactivar */}
-      <ConfirmModal
-        open={intentOpen}
-        tone={intentTone}
-        title={intentTitle}
-        description={intentDesc}
-        confirmText={intentConfirmText}
-        cancelText="Cancelar"
-        loading={intentLoading}
-        disabled={anyOverlay}
-        onClose={() => (intentLoading ? null : setIntentOpen(false))}
-        onConfirm={handleIntentConfirm}
-      />
-
-      {/* Modal detalle */}
-      <SubscriptionDetailModal
-        open={subModalOpen}
-        onClose={() => setSubModalOpen(false)}
-        detail={subModalDetail}
-        title={subModalTitle}
-      />
-
-      {/* Overlay para checkout */}
-      <ActionOverlay
-        open={checkoutLoading}
-        title="Preparando tu pago…"
-        subtitle="Estamos creando tu sesión segura en Stripe. No cierres esta ventana."
-      />
-
-      {/* Overlay para cambiar/acciones */}
-      <ActionOverlay open={actionLoading} title={actionTitle} subtitle={actionSub} />
-
-      {/* toast error del modal */}
-      {subModalOpen && subModalError ? (
-        <div
-          style={{
-            position: "fixed",
-            left: "50%",
-            transform: "translateX(-50%)",
-            bottom: 18,
-            zIndex: 99999,
-            maxWidth: 780,
-            width: "calc(100% - 24px)",
-            background: "rgba(255,255,255,.90)",
-            border: "1px solid rgba(239,68,68,.25)",
-            color: "#7f1d1d",
-            borderRadius: 16,
-            padding: "10px 12px",
-            boxShadow: "0 20px 60px rgba(0,0,0,.18)",
-            fontWeight: 800,
-          }}
-          role="alert"
-        >
-          {subModalError}
-        </div>
-      ) : null}
-
-      {/* HEADER */}
-      <header className="pp-header pp-header--dash" style={{ display: "flex", justifyContent: "space-between" }}>
-        <div>
-          <h2 className="pp-title">Planes</h2>
-          <p className="pp-sub">Administra tu plan actual y cambia de nivel cuando tu operación crezca.</p>
-        </div>
-
-        <div className="pp-top-actions">
-          <button
-            type="button"
-            className="pp-btn pp-btn--ghost"
-            onClick={async () => {
-              setMsg("");
-              await loadPlans({ force: true });
-              await loadMyPlan({ force: true });
-              await loadEstadoSuscripcion({ force: true });
-              setMsg("Planes actualizados.");
-            }}
-            disabled={plansLoading || myPlanLoading || estadoSubLoading || anyOverlay || cancelLoading || intentLoading}
-            title="Recargar"
-          >
-            ↻
-          </button>
-        </div>
-      </header>
-
-      {!!err && <div className="pp-alert pp-alert--err">{err}</div>}
-      {!!msg && <div className="pp-alert pp-alert--ok">{msg}</div>}
-
-      {/* MI PLAN */}
-      <section className="pp-myplan">
-        <div className="pp-myhero">
-          <div className="pp-myhero-top">
-            <div className="pp-myhero-left">
-              <div className="pp-myhero-badges">
-                <span className="pp-pill pp-pill--green">
-                  {myPlanLoading ? "Cargando…" : isExpired ? "Vencido" : "Activo"}
-                </span>
-                {!!myPlanPlanId && <span className="pp-pill">Plan actual</span>}
-
-                {/* ✅ badge extra si está cancelado al fin del periodo */}
-                {shouldReactivate ? <span className="pp-pill pp-pill--warn">Cancelación programada</span> : null}
+        <ConfirmModal
+          open={cancelOpen}
+          tone="danger"
+          title="Cancelar plan"
+          description={
+            <div>
+              Vas a cancelar tu suscripción.
+              <div style={{ marginTop: 8 }}>
+                <b>¿Deseas continuar?</b>
               </div>
+            </div>
+          }
+          confirmText="Sí, cancelar"
+          cancelText="No, volver"
+          loading={cancelLoading}
+          disabled={anyOverlay || intentLoading}
+          onClose={() => (cancelLoading ? null : setCancelOpen(false))}
+          onConfirm={cancelPlan}
+        />
 
-              <div className="pp-myhero-name">{myPlanLoading ? "Cargando…" : myPlan?.nombre || "—"}</div>
-              <div className="pp-myhero-desc">{myPlanLoading ? " " : myPlan?.descripcion || " "}</div>
+        <ConfirmModal
+          open={intentOpen}
+          tone={intentTone}
+          title={intentTitle}
+          description={intentDesc}
+          confirmText={intentConfirmText}
+          cancelText="Cancelar"
+          loading={intentLoading}
+          disabled={anyOverlay}
+          onClose={() => (intentLoading ? null : setIntentOpen(false))}
+          onConfirm={handleIntentConfirm}
+        />
 
-              {!!cycle && (
-                <div className="pp-cycle">
-                  <div className="pp-cycle-row">
-                    <div className="pp-cycle-left">
-                      <div className="pp-cycle-title">Estado de ciclo</div>
-                      <div className="pp-cycle-sub">
-                        {shouldReactivate ? "Cancelado al final del periodo" : cycle?.status || "—"}
-                        {cycle && cycle.status !== "Vencido" ? <span className="pp-cycle-dot" aria-hidden /> : null}
-                        {cycle && cycle.status !== "Vencido" ? (
-                          <span className="pp-cycle-sub2">
-                            {cycle.daysLeft} día{cycle.daysLeft === 1 ? "" : "s"} restantes
-                          </span>
-                        ) : (
-                          <span className="pp-cycle-sub2">Requiere renovación</span>
-                        )}
+        <SubscriptionDetailModal
+          open={subModalOpen}
+          onClose={() => setSubModalOpen(false)}
+          detail={subModalDetail}
+          title={subModalTitle}
+        />
+
+        <ActionOverlay
+          open={checkoutLoading}
+          title="Preparando tu pago…"
+          subtitle="Estamos creando tu sesión segura en Stripe. No cierres esta ventana."
+        />
+        <ActionOverlay open={actionLoading} title={actionTitle} subtitle={actionSub} />
+
+        {subModalOpen && subModalError ? (
+          <div
+            style={{
+              position: "fixed",
+              left: "50%",
+              transform: "translateX(-50%)",
+              bottom: 18,
+              zIndex: 99999,
+              maxWidth: 780,
+              width: "calc(100% - 24px)",
+              background: "rgba(255,255,255,.90)",
+              border: "1px solid rgba(239,68,68,.25)",
+              color: "#7f1d1d",
+              borderRadius: 16,
+              padding: "10px 12px",
+              boxShadow: "0 20px 60px rgba(0,0,0,.18)",
+              fontWeight: 800,
+            }}
+            role="alert"
+          >
+            {subModalError}
+          </div>
+        ) : null}
+
+        <header className="pp-header-card">
+          <div>
+            <h2 className="pp-title">Planes</h2>
+            <p className="pp-sub">Administra tu plan actual y cambia de nivel cuando tu operación crezca.</p>
+          </div>
+
+          <div className="pp-top-actions">
+            <button
+              type="button"
+              className="pp-btn pp-btn--ghost pp-btn--icon"
+              onClick={async () => {
+                setMsg("");
+                await loadPlans({ force: true });
+                await loadMyPlan({ force: true });
+                if (!isFreePlan) await loadEstadoSuscripcion({ force: true });
+                setMsg("Planes actualizados.");
+              }}
+              disabled={plansLoading || myPlanLoading || estadoSubLoading || anyOverlay || cancelLoading || intentLoading}
+              title="Recargar"
+              aria-label="Recargar"
+            >
+              ↻
+            </button>
+          </div>
+        </header>
+
+        {!!err && <div className="pp-alert pp-alert--err">{err}</div>}
+        {!!msg && <div className="pp-alert pp-alert--ok">{msg}</div>}
+
+        {/* ===================== MI PLAN ===================== */}
+        <section className="pp-myplan">
+          <div className="pp-myhero">
+            {/* ✅ TOP: izquierda + precio arriba a la derecha */}
+            <div className="pp-myhero-topRow">
+              <div className="pp-myhero-left">
+                <div className="pp-myhero-badges">
+                  {myPlanLoading ? (
+                    <span className="pp-pill pp-pill--green">Cargando…</span>
+                  ) : isExpired ? (
+                    <span className="pp-pill pp-pill--expired-soft">Vencido</span>
+                  ) : (
+                    <span className="pp-pill pp-pill--green">Activo</span>
+                  )}
+
+                  {!!myPlanPlanId && <span className="pp-pill">Plan actual</span>}
+                  {shouldReactivate ? <span className="pp-pill pp-pill--cancel">Cancelación programada</span> : null}
+                </div>
+
+                <div className="pp-myhero-name">{myPlanLoading ? "Cargando…" : myPlan?.nombre || "—"}</div>
+                <div className="pp-myhero-desc">{myPlanLoading ? " " : myPlan?.descripcion || " "}</div>
+
+                {!!cycle && (
+                  <div className="pp-cycle">
+                    <div className="pp-cycle-row">
+                      <div className="pp-cycle-left">
+                        <div className="pp-cycle-title">Estado de ciclo</div>
+                        <div className="pp-cycle-sub">
+                          {shouldReactivate ? "Cancelado al final del periodo" : cycle?.status || "—"}
+                          {cycle && cycle.status !== "Vencido" ? <span className="pp-cycle-dot" aria-hidden /> : null}
+                          {cycle && cycle.status !== "Vencido" ? (
+                            <span className="pp-cycle-sub2">
+                              {cycle.daysLeft} día{cycle.daysLeft === 1 ? "" : "s"} restantes
+                            </span>
+                          ) : (
+                            <span className="pp-cycle-sub2">Requiere renovación</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pp-cycle-right">
+                        <div className="pp-cycle-rightTop">Facturación</div>
+                        <div className="pp-cycle-rightVal">{cycleRightText}</div>
                       </div>
                     </div>
 
-                    <div className="pp-cycle-right">
-                      <div className="pp-cycle-rightTop">Facturación</div>
-                      <div className="pp-cycle-rightVal">{cycleRightText}</div>
+                    <div
+                      className="pp-progress"
+                      role="progressbar"
+                      aria-valuenow={Math.round(cycle?.pct ?? 0)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div className="pp-progress-bar" style={{ width: `${cycle?.pctVisual ?? 0}%` }} />
+                    </div>
+
+                    <div className="pp-cycle-foot">
+                      <span>Inicio: {myPlan?.fecha_inicio_plan ? fmtDate(myPlan?.fecha_inicio_plan) : "estimado"}</span>
+                      <span>Fin: {fmtDate(myPlan?.fecha_fin_plan)}</span>
                     </div>
                   </div>
-
-                  <div
-                    className="pp-progress"
-                    role="progressbar"
-                    aria-valuenow={Math.round(cycle?.pct ?? 0)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                  >
-                    <div className="pp-progress-bar" style={{ width: `${cycle?.pctVisual ?? 0}%` }} />
-                  </div>
-
-                  <div className="pp-cycle-foot">
-                    <span>Inicio: {myPlan?.fecha_inicio_plan ? fmtDate(myPlan?.fecha_inicio_plan) : "estimado"}</span>
-                    <span>Fin: {fmtDate(myPlan?.fecha_fin_plan)}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="pp-myhero-right">
-              <div className="pp-myhero-price">
-                {myPlanLoading ? "—" : moneyMXN(myPlan?.precio)}
-                <span>/mes</span>
+                )}
               </div>
 
-              <div className="pp-myhero-actions">
-                <button
-                  className="pp-btn pp-btn--ghost"
-                  type="button"
-                  disabled={myPlanLoading || anyOverlay || cancelLoading || intentLoading}
-                  onClick={handleOpenSubscription}
-                >
-                  Ver suscripción
-                </button>
+              <div className="pp-myhero-priceTop">
+                <div className="pp-myhero-price">
+                  {myPlanLoading ? "—" : moneyMXN(myPlan?.precio)}
+                  <span>/mes</span>
+                </div>
+              </div>
+            </div>
 
-                {/* ✅ si está cancelado al final del periodo y sigue vigente => REACTIVAR */}
+            {/* ✅ Acciones abajo (100%) */}
+            <div className="pp-actions-card pp-actions-card--below">
+              <div className="pp-actions-head">
+                <div className="pp-actions-title">Acciones de suscripción</div>
+                <div className="pp-actions-hint">
+                  {isFreePlan
+                    ? "Estás en Free"
+                    : shouldReactivate
+                    ? "Recomendado: Reactivar"
+                    : isExpired
+                    ? "Recomendado: Renovar"
+                    : "Gestiona tu plan"}
+                </div>
+              </div>
+
+              <div className="pp-actions-grid">
+                {isEditableBilling ? (
+                  <>
+                    <button
+                      className="pp-btn pp-btn--premium-soft"
+                      type="button"
+                      disabled={myPlanLoading || anyOverlay || cancelLoading || intentLoading}
+                      onClick={handleOpenSubscription}
+                    >
+                      Ver suscripción
+                    </button>
+
+                    <button
+                      className="pp-btn pp-btn--premium-soft"
+                      type="button"
+                      disabled={myPlanLoading || anyOverlay || cancelLoading || intentLoading || payUrlLoading}
+                      onClick={openPaymentMethodPortal}
+                      title="Abrirá una ventana de Stripe para actualizar tu tarjeta"
+                    >
+                      {payUrlLoading ? "Abriendo…" : "Editar método de pago"}
+                    </button>
+                  </>
+                ) : null}
+
                 {shouldReactivate ? (
                   <button
-                    className="pp-btn pp-btn--primary"
+                    className="pp-btn pp-btn--premium-cta"
                     type="button"
                     disabled={myPlanLoading || anyOverlay || cancelLoading || intentLoading}
                     onClick={handleReactivateFromHero}
                   >
-                    Reactivar suscripción
+                    Reactivar plan
                   </button>
                 ) : null}
 
-                {/* renovar sólo si vencido y NO free */}
                 {isExpired && !isFreePlan ? (
                   <button
-                    className="pp-btn pp-btn--primary"
+                    className="pp-btn pp-btn--premium-cta"
                     type="button"
                     disabled={!myPlanPlanId || myPlanLoading || anyOverlay || cancelLoading || intentLoading}
                     onClick={handleRenewFromHero}
@@ -1205,7 +1314,6 @@ export default function PlanPage() {
                   </button>
                 ) : null}
 
-                {/* cancelar: si ya está cancelado al fin de ciclo, mejor no mostrar botón peligro */}
                 {Number(myPlanPlanId) !== FREE_PLAN_ID && !shouldReactivate ? (
                   <button
                     className="pp-btn pp-btn--danger"
@@ -1218,187 +1326,253 @@ export default function PlanPage() {
                 ) : null}
               </div>
 
-              {/* ✅ mini hint premium cuando hay cancelación programada */}
               {shouldReactivate ? (
-                <div style={{ marginTop: 10, fontSize: 12, color: "var(--muted)", lineHeight: 1.35 }}>
-                  Tu plan seguirá activo hasta <b>{fmtDate(estadoSub?.fecha_fin)}</b>. Reactiva para evitar que se cancele.
+                <div className="pp-actions-note">
+                  Tu plan seguirá activo hasta <b>{fmtDate(endISOForCancel)}</b>. Reactiva para evitar que se cancele.
                 </div>
               ) : null}
             </div>
-          </div>
 
-          <div className="pp-myhero-grid">
-            <div className="pp-kv">
-              <div className="pp-k">Usuarios</div>
-              <div className="pp-v">{myPlan?.limite_usuarios ?? "—"}</div>
+            <div className="pp-myhero-grid">
+              <div className="pp-kv">
+                <div className="pp-k">Usuarios</div>
+                <div className="pp-v">{myPlan?.limite_usuarios ?? "—"}</div>
+              </div>
+              <div className="pp-kv">
+                <div className="pp-k">Proveedores</div>
+                <div className="pp-v">{myPlan?.limite_proveedores ?? "—"}</div>
+              </div>
+              <div className="pp-kv">
+                <div className="pp-k">Conciliación</div>
+                <div className="pp-v">{myPlan?.conciliacion_automatica ? "Incluida" : "No incluida"}</div>
+              </div>
+              <div className="pp-kv">
+                <div className="pp-k">Inicio</div>
+                <div className="pp-v">{fmtDate(myPlan?.fecha_inicio_plan)}</div>
+              </div>
+              <div className="pp-kv">
+                <div className="pp-k">Fin</div>
+                <div className="pp-v">{fmtDate(myPlan?.fecha_fin_plan)}</div>
+              </div>
             </div>
-            <div className="pp-kv">
-              <div className="pp-k">Proveedores</div>
-              <div className="pp-v">{myPlan?.limite_proveedores ?? "—"}</div>
-            </div>
-            <div className="pp-kv">
-              <div className="pp-k">Conciliación</div>
-              <div className="pp-v">{myPlan?.conciliacion_automatica ? "Incluida" : "No incluida"}</div>
-            </div>
-            <div className="pp-kv">
-              <div className="pp-k">Inicio</div>
-              <div className="pp-v">{fmtDate(myPlan?.fecha_inicio_plan)}</div>
-            </div>
-            <div className="pp-kv">
-              <div className="pp-k">Fin</div>
-              <div className="pp-v">{fmtDate(myPlan?.fecha_fin_plan)}</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* PLANES DISPONIBLES */}
-      <section className="pp-section">
-        <div className="pp-section-head">
-          <div>
-            <h3>Planes disponibles</h3>
-            <p>
-              Free → Checkout. Si ya pagas → Cambiar plan. Si tienes cancelación programada → Reactivar (plan actual) o
-              Contratar otro (checkout).
-            </p>
-          </div>
-        </div>
-
-        {plansLoading && <div className="pp-alert" style={{ marginTop: 12 }}>Cargando planes…</div>}
-
-        {!plansLoading && sortedPlans.length === 0 && (
-          <div className="pp-alert" style={{ marginTop: 12 }}>No hay planes disponibles.</div>
-        )}
-
-        <div className="pp-plans">
-          {sortedPlans.map((plan) => {
-            const isCurrent = myPlanPlanId != null && Number(plan?.id) === Number(myPlanPlanId);
-            const inactive = plan?.activo === false;
-            const isPopular = popularPlanId != null && plan?.id === popularPlanId;
-
-            // ✅ CTA actualizado: reactivar vs contratar otro vs lógica normal
-            const ctaLabel = isCurrent
-              ? shouldReactivate
-                ? "Reactivar"
-                : isExpired && !isFreePlan
-                ? "Renovar plan"
-                : "Plan actual"
-              : shouldReactivate
-              ? "Contratar otro"
-              : isFreePlan
-              ? Number(plan?.id) === FREE_PLAN_ID
-                ? "Plan actual"
-                : "Contratar"
-              : "Cambiar a este plan";
-
-            return (
-              <article
-                key={plan?.id}
-                className={[
-                  "pp-card",
-                  isPopular ? "pp-card--popular" : "",
-                  isCurrent ? "is-current" : "",
-                  inactive ? "is-inactive" : "",
-                ].filter(Boolean).join(" ")}
-              >
-                <div className="pp-badges">
-                  {isPopular && <div className="pp-badge">Más popular</div>}
-                  {isCurrent && <div className="pp-badge pp-badge--green">Actual</div>}
-                  {inactive && <div className="pp-badge pp-badge--muted">No disponible</div>}
-                  {isCurrent && shouldReactivate ? <div className="pp-badge pp-badge--warn">Reactivar</div> : null}
-                </div>
-
-                <header className="pp-card-hd">
-                  <div>
-                    <h4>{plan?.nombre || "—"}</h4>
-                    <p className="pp-tagline">{plan?.descripcion || " "}</p>
-                  </div>
-
-                  <div className="pp-price">
-                    {moneyMXN(plan?.precio)}
-                    <span>/mes</span>
-                  </div>
-                </header>
-
-                <div className="pp-capacity-pill">
-                  <span className="pp-capacity-number">{plan?.limite_proveedores ?? "—"} proveedores</span>
-                  <span className="pp-capacity-label">Capacidad</span>
-                </div>
-
-                <ul className="pp-features">
-                  <li><span className="pp-check">✓</span> <span><b>{plan?.limite_usuarios ?? "—"}</b> usuarios</span></li>
-                  <li><span className="pp-check">✓</span> <span>Conciliación automática <b>{plan?.conciliacion_automatica ? "incluida" : "no incluida"}</b></span></li>
-                  <li><span className="pp-check">✓</span> <span>Estado: <b>{inactive ? "No disponible" : "Disponible"}</b></span></li>
-                </ul>
-
-                <div className="pp-card-foot">
-                  <button
-                    className={["pp-cta", isPopular ? "pp-cta--primary" : ""].filter(Boolean).join(" ")}
-                    type="button"
-                    disabled={inactive || myPlanLoading || anyOverlay || cancelLoading || intentLoading}
-                    onClick={() => handleChoosePlan(plan)}
-                    style={isCurrent && !(isExpired && !isFreePlan) && !shouldReactivate ? { background: "var(--dark)", color: "#fff" } : undefined}
-                  >
-                    {anyOverlay ? "Procesando…" : ctaLabel}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* COMPARATIVA */}
-      {showCompare && (
-        <section className="pp-compare">
-          <header className="pp-compare-header">
-            <h3>Comparativa de características</h3>
-            <p>Detalle técnico para equipos de finanzas y desarrollo.</p>
-          </header>
-
-          <div className="pp-compare-card pp-compare-card--premium">
-            <div className="pp-compare-scroll">
-              <table className="pp-compare-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Característica</th>
-                    {comparePlans.map((p) => (
-                      <th key={p?.id} scope="col" className={activeCompareId === p?.id ? "is-active" : ""}>
-                        {p?.nombre || "—"}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {comparisonRows.map((row) => (
-                    <tr key={row.label}>
-                      <th scope="row">{row.label}</th>
-
-                      {comparePlans.map((p) => {
-                        const value = row[p?.id];
-                        const isBool = typeof value === "boolean";
-                        const isActiveCol = activeCompareId === p?.id;
-
-                        return (
-                          <td key={p?.id} className={isActiveCol ? "is-active" : ""}>
-                            {isBool ? (
-                              value ? <span className="pp-comp-check">✓</span> : <span className="pp-comp-dash">—</span>
-                            ) : (
-                              value ?? "—"
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pp-compare-hint">Desliza para ver todas las columnas.</div>
           </div>
         </section>
-      )}
-    </section>
+
+        {/* ===================== PLANES DISPONIBLES ===================== */}
+        <section className="pp-section">
+          <div className="pp-section-head">
+            <div>
+              <h3>Planes disponibles</h3>
+              <p>
+                Free → Checkout. Si ya pagas → Cambiar plan. Si tienes cancelación programada → Reactivar (plan actual) o
+                Cambiar plan (checkout).
+              </p>
+            </div>
+          </div>
+
+          {plansLoading && !plansLoaded && (
+            <div className="pp-alert" style={{ marginTop: 12 }}>
+              Cargando planes…
+            </div>
+          )}
+
+          {!plansLoading && sortedPlans.length === 0 && (
+            <div className="pp-alert" style={{ marginTop: 12 }}>
+              No hay planes disponibles.
+            </div>
+          )}
+
+          <div className="pp-plans">
+            {sortedPlans.map((plan) => {
+              const planId = Number(plan?.id);
+              const currentId = myPlanPlanId != null ? Number(myPlanPlanId) : null;
+
+              const isCurrent = myPlanPlanId != null && Number(plan?.id) === Number(myPlanPlanId);
+              const inactive = plan?.activo === false;
+
+              // ✅ si es el plan actual y hay cancelación programada, NO muestres "Más popular"
+              const isPopular = !isCurrent && popularPlanId != null && Number(plan?.id) === Number(popularPlanId);
+
+              // ✅ label más claro en el plan actual cuando hay reactivación
+              const ctaLabel = isCurrent
+                ? shouldReactivate
+                  ? "Reactivar plan"
+                  : isExpired && !isFreePlan
+                  ? "Renovar plan"
+                  : "Plan actual"
+                : shouldReactivate
+                ? isFreePlan
+                  ? "Contratar"
+                  : "Cambiar plan"
+                : isFreePlan
+                ? Number(plan?.id) === FREE_PLAN_ID
+                  ? "Plan actual"
+                  : "Contratar"
+                : "Cambiar plan";
+
+              // ✅ botón premium cuando corresponde reactivar/renovar en el plan actual
+              const isPremiumCTA = (isCurrent && shouldReactivate) || (isCurrent && isExpired && !isFreePlan);
+
+              // ✅ deshabilitar clicks si realmente no aplica
+              const disabledCTA =
+                inactive ||
+                myPlanLoading ||
+                anyOverlay ||
+                cancelLoading ||
+                intentLoading ||
+                // si es plan actual y NO hay acciones (ni renovar ni reactivar), no debe ser clickeable
+                (isCurrent && !shouldReactivate && !(isExpired && !isFreePlan) && !isFreePlan);
+
+              return (
+                <article
+                  key={plan?.id}
+                  className={[
+                    "pp-plan-card",
+                    "pp-card",
+                    isPopular ? "pp-card--popular" : "",
+                    isCurrent ? "is-current" : "",
+                    inactive ? "is-inactive" : "",
+                  ].filter(Boolean).join(" ")}
+                >
+                  <div className="pp-badges">
+                    {isPopular && <div className="pp-badge pp-badge--green">Más popular</div>}
+
+                    {/* ✅ si hay reactivar en el plan actual: SOLO "Reactivar" */}
+                    {isCurrent ? (
+                      shouldReactivate ? (
+                        <div className="pp-badge pp-badge--warn">Reactivar</div>
+                      ) : (
+                        <div className="pp-badge pp-badge--green">Actual</div>
+                      )
+                    ) : null}
+
+                    {inactive && <div className="pp-badge pp-badge--muted">No disponible</div>}
+                  </div>
+
+                  <header className="pp-card-hd">
+                    <div>
+                      <h4>{plan?.nombre || "—"}</h4>
+                      <p className="pp-tagline">{plan?.descripcion || " "}</p>
+                    </div>
+
+                    <div className="pp-price">
+                      {moneyMXN(plan?.precio)}
+                      <span>/mes</span>
+                    </div>
+                  </header>
+
+                  <div className="pp-capacity-pill">
+                    <span className="pp-capacity-number">{plan?.limite_proveedores ?? "—"} proveedores</span>
+                    <span className="pp-capacity-label">Capacidad</span>
+                  </div>
+
+                  <ul className="pp-features">
+                    <li>
+                      <span className="pp-check">✓</span>{" "}
+                      <span>
+                        <b>{plan?.limite_usuarios ?? "—"}</b> usuarios
+                      </span>
+                    </li>
+                    <li>
+                      <span className="pp-check">✓</span>{" "}
+                      <span>
+                        Conciliación automática <b>{plan?.conciliacion_automatica ? "incluida" : "no incluida"}</b>
+                      </span>
+                    </li>
+                    <li>
+                      <span className="pp-check">✓</span>{" "}
+                      <span>
+                        Estado: <b>{inactive ? "No disponible" : "Disponible"}</b>
+                      </span>
+                    </li>
+                  </ul>
+
+                  <div className="pp-card-foot">
+                    {isCurrent && !shouldReactivate && !(isExpired && !isFreePlan) ? (
+                      <div className="pp-current-pill" aria-disabled="true">
+                        Plan actual
+                      </div>
+                    ) : (
+                      <button
+                        className={[
+                          "pp-cta",
+                          isPremiumCTA ? "pp-cta--premium" : "",
+                          isPopular ? "pp-cta--primary" : "",
+                        ].filter(Boolean).join(" ")}
+                        type="button"
+                        disabled={inactive || myPlanLoading || anyOverlay || cancelLoading || intentLoading}
+                        onClick={() => handleChoosePlan(plan)}
+                      >
+                        {anyOverlay ? "Procesando…" : ctaLabel}
+                      </button>
+                    )}
+                  </div>
+
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ===================== COMPARATIVA ===================== */}
+        {showCompare && (
+          <section className="pp-compare">
+            <header className="pp-compare-header">
+              <h3>Comparativa de características</h3>
+              <p>Detalle técnico para equipos de finanzas y desarrollo.</p>
+            </header>
+
+            <div className="pp-compare-card pp-compare-card--premium">
+              <div className="pp-compare-scroll">
+                <table className="pp-compare-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Característica</th>
+                      {comparePlans.map((p) => (
+                        <th
+                          key={p?.id}
+                          scope="col"
+                          className={Number(activeCompareId) === Number(p?.id) ? "is-active" : ""}
+                        >
+                          {p?.nombre || "—"}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comparisonRows.map((row) => (
+                      <tr key={row.label}>
+                        <th scope="row">{row.label}</th>
+                        {comparePlans.map((p) => {
+                          const value = row[p?.id];
+                          const isBool = typeof value === "boolean";
+                          const isActiveCol = Number(activeCompareId) === Number(p?.id);
+
+                          return (
+                            <td key={p?.id} className={isActiveCol ? "is-active" : ""}>
+                              {isBool ? (
+                                value ? (
+                                  <span className="pp-comp-check">✓</span>
+                                ) : (
+                                  <span className="pp-comp-dash">—</span>
+                                )
+                              ) : (
+                                value ?? "—"
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="pp-compare-hint">Desliza para ver todas las columnas.</div>
+            </div>
+          </section>
+        )}
+      </section>
+    </div>
   );
 }

@@ -1,28 +1,19 @@
+/* src/styles/plans.css */
 
+/* =========================================================
+   Wrapper
+   ========================================================= */
 .pp-premium{
-  max-width: 100%;
-  width: 1200px;
+  width: 100%;
   margin: 0 auto;
   color: #0b1220;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
+.pp-premium, .pp-premium *{ box-sizing: border-box; }
 
-.pp-premium, .pp-premium *{
-  box-sizing: border-box;
-}
-
-.pp-premium h2, .pp-premium h3, .pp-premium p, .pp-premium div, .pp-premium span, .pp-premium button, .pp-premium table, .pp-premium th, .pp-premium td{
-  font-family: inherit;
-}
-
-.pp-premium .pp-title{
-  margin: 0;
-  font-size: 18px;
-  
-}
-
+.pp-premium .pp-title{ margin: 0; font-size: 18px; }
 .pp-premium .pp-sub{
   margin: 4px 0 0;
   font-size: 12px;
@@ -31,11 +22,15 @@
   max-width: 80ch;
 }
 
+/* =========================================================
+   Header card
+   ========================================================= */
+.pp-header-card{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap: 12px;
 
-
-/* ---- header ---- */
-.pp-header--dash{
-  text-align: left;
   padding: 16px 16px 12px;
   border-radius: 22px;
   border: 1px solid rgba(17,24,39,.10);
@@ -46,10 +41,20 @@
 .pp-top-actions{
   display:flex;
   justify-content:flex-end;
+  align-items:flex-start;
   gap: 10px;
 }
 
-/* ---- alerts ---- */
+.pp-btn--icon{
+  width: 42px;
+  min-width: 42px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+/* =========================================================
+   Alerts
+   ========================================================= */
 .pp-alert{
   border-radius: 16px;
   padding: 12px 14px;
@@ -63,10 +68,10 @@
 .pp-alert--err{ border-color: rgba(239,68,68,.25); background: rgba(239,68,68,.06); }
 .pp-alert--ok{ border-color: rgba(34,197,94,.25); background: rgba(34,197,94,.06); }
 
-/* ---- section heading ---- */
-.pp-section{
-  margin-top: 18px;
-}
+/* =========================================================
+   Section heading
+   ========================================================= */
+.pp-section{ margin-top: 18px; }
 .pp-section-head{
   display:flex;
   align-items:flex-end;
@@ -90,6 +95,9 @@
   max-width: 80ch;
 }
 
+/* =========================================================
+   Buttons base (header + acciones)
+   ========================================================= */
 .pp-premium .pp-btn{
   -webkit-appearance: none;
   appearance: none;
@@ -112,8 +120,8 @@
 
   transition: transform .12s ease, filter .12s ease, box-shadow .12s ease, background .12s ease;
   user-select: none;
+  white-space: nowrap;
 }
-
 .pp-premium .pp-btn:active{ transform: translateY(1px); }
 .pp-premium .pp-btn:disabled{ opacity:.65; cursor:not-allowed; transform:none; }
 
@@ -122,15 +130,18 @@
   color:#111827;
   box-shadow: 0 1px 0 rgba(0,0,0,.04);
 }
-.pp-premium .pp-btn--ghost:hover{ filter:brightness(.98); }
+.pp-premium .pp-btn--ghost:hover{ filter:brightness(.985); }
 
 .pp-premium .pp-btn--danger{
-  background:#e5e7eb;          
+  background:#e5e7eb;
   color:#111827;
   box-shadow: 0 1px 0 rgba(0,0,0,.04);
 }
-.pp-premium .pp-btn--danger:hover{ filter:brightness(.98); }
+.pp-premium .pp-btn--danger:hover{ filter:brightness(.985); }
 
+/* =========================================================
+   My plan hero (precio arriba derecha)
+   ========================================================= */
 .pp-myhero{
   margin-top: 18px;
   border-radius: 26px;
@@ -145,14 +156,22 @@
   box-shadow: var(--shadow);
 }
 
-.pp-myhero-top{
+.pp-myhero-topRow{
   display:flex;
   justify-content:space-between;
   align-items:flex-start;
   gap: 16px;
 }
+.pp-myhero-left{ min-width: 0; flex: 1; }
 
-.pp-myhero-left{ min-width: 0; }
+.pp-myhero-priceTop{
+  flex: 0 0 auto;
+  display:flex;
+  align-items:flex-start;
+  justify-content:flex-end;
+  padding-left: 10px;
+  min-width: 170px;
+}
 
 .pp-myhero-badges{
   display:flex;
@@ -170,11 +189,20 @@
   background: rgba(17,24,39,.03);
   color:#0b1220;
 }
-
 .pp-pill--green{
   border-color: rgba(34,197,94,.25);
   background: rgba(34,197,94,.10);
   color:#14532d;
+}
+.pp-pill--expired-soft{
+  background: rgba(239,68,68,.10);
+  border: 1px solid rgba(239,68,68,.22);
+  color: rgba(127,29,29,.92);
+}
+.pp-pill--cancel{
+  background: rgba(239,68,68,.10);
+  border: 1px solid rgba(239,68,68,.24);
+  color: rgba(127,29,29,.92);
 }
 
 .pp-myhero-name{
@@ -185,7 +213,6 @@
   color:#0b1220;
   letter-spacing: -0.01em;
 }
-
 .pp-myhero-desc{
   margin-top: 6px;
   color:#6b7280;
@@ -194,19 +221,13 @@
   max-width: 80ch;
 }
 
-.pp-myhero-right{
-  display:flex;
-  flex-direction: column;
-  align-items:flex-end;
-  gap: 10px;
-}
-
 .pp-myhero-price{
   font-size: 20px;
   line-height: 1.1;
   font-weight: 950;
   color:#0b1220;
   white-space:nowrap;
+  text-align:right;
 }
 .pp-myhero-price span{
   font-size: 12px;
@@ -215,14 +236,126 @@
   margin-left: 6px;
 }
 
-.pp-myhero-actions{
+/* =========================================================
+   Premium actions card (debajo 100%)
+   ========================================================= */
+.pp-actions-card{
+  width: 100%;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(148,163,184,.35);
+  background:
+    radial-gradient(circle at top left, rgba(164,209,101,.14), transparent 55%),
+    radial-gradient(circle at bottom right, rgba(15,23,42,.08), transparent 55%),
+    rgba(255,255,255,.86);
+  box-shadow: 0 18px 55px rgba(16,24,40,.10);
+}
+.pp-actions-card--below{ margin-top: 12px; }
+
+.pp-actions-head{
   display:flex;
-  gap: 10px;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom: 10px;
+}
+.pp-actions-title{
+  font-size: 12px;
+  font-weight: 900;
+  color: rgba(15,23,42,.72);
+  letter-spacing: .2px;
+}
+.pp-actions-hint{
+  font-size: 12px;
+  color: rgba(15,23,42,.55);
+  text-align: right;
+}
+.pp-actions-grid{
+  display:flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  gap: 10px;
+}
+.pp-actions-grid .pp-btn{
+  border-radius: 14px;
+  padding: 11px 14px;
+}
+.pp-actions-note{
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
 }
 
-/* Cycle block */
+/* Premium btns (acciones de suscripción) */
+.pp-btn--premium-cta{
+  position: relative;
+  isolation: isolate;
+  border-radius: 14px;
+  padding: 11px 14px;
+  font-weight: 950;
+  letter-spacing: .2px;
+  color: #071013;
+  border: 1px solid rgba(163,230,53,.50);
+  background: linear-gradient(135deg, rgba(163,230,53,.98) 0%, rgba(110,231,183,.92) 45%, rgba(163,230,53,.98) 100%);
+  box-shadow:
+    0 18px 48px rgba(163,230,53,.18),
+    0 10px 26px rgba(0,0,0,.18);
+  transition: transform .16s ease, filter .16s ease, box-shadow .16s ease;
+}
+.pp-btn--premium-cta::after{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  border-radius: 16px;
+  background: radial-gradient(80% 80% at 50% 20%, rgba(163,230,53,.18), transparent 60%);
+  z-index:-1;
+  filter: blur(10px);
+  opacity:.85;
+  pointer-events:none;
+}
+.pp-btn--premium-cta:hover{
+  transform: translateY(-1px);
+  filter: brightness(1.01);
+  box-shadow:
+    0 20px 54px rgba(163,230,53,.20),
+    0 12px 30px rgba(0,0,0,.18);
+}
+.pp-btn--premium-cta:active{ transform: translateY(0px) scale(.99); }
+.pp-btn--premium-cta:disabled{
+  opacity:.55;
+  transform:none;
+  filter:none;
+  box-shadow:none;
+  cursor:not-allowed;
+}
+
+.pp-btn--premium-soft{
+  border-radius: 14px;
+  padding: 11px 14px;
+  font-weight: 900;
+  color: #0f172a;
+  background: rgba(255,255,255,.78);
+  border: 1px solid rgba(148,163,184,.40);
+  box-shadow: 0 16px 44px rgba(0,0,0,.10);
+  transition: transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.pp-btn--premium-soft:hover{
+  transform: translateY(-1px);
+  background: rgba(255,255,255,.92);
+  border-color: rgba(148,163,184,.55);
+  box-shadow: 0 18px 52px rgba(0,0,0,.12);
+}
+.pp-btn--premium-soft:active{ transform: translateY(0px) scale(.99); }
+.pp-btn--premium-soft:disabled{
+  opacity:.55;
+  transform:none;
+  box-shadow:none;
+  cursor:not-allowed;
+}
+
+/* =========================================================
+   Cycle + KPI
+   ========================================================= */
 .pp-cycle{
   margin-top: 14px;
   border-radius: 18px;
@@ -230,21 +363,18 @@
   background: rgba(255,255,255,.92);
   padding: 12px;
 }
-
 .pp-cycle-row{
   display:flex;
   justify-content:space-between;
   align-items:flex-start;
   gap: 12px;
 }
-
 .pp-cycle-title{
   font-size: 12px;
   font-weight: 900;
   color:#0b1220;
   letter-spacing: .01em;
 }
-
 .pp-cycle-sub{
   margin-top: 6px;
   display:flex;
@@ -254,8 +384,8 @@
   font-weight: 900;
   font-size: 13px;
   line-height: 1.3;
+  flex-wrap: wrap;
 }
-
 .pp-cycle-dot{
   width: 6px;
   height: 6px;
@@ -263,16 +393,12 @@
   background: #22c55e;
   box-shadow: 0 0 0 5px rgba(34,197,94,.14);
 }
-
 .pp-cycle-sub2{
   color:#6b7280;
   font-weight: 800;
   font-size: 12px;
 }
-
-.pp-cycle-right{
-  text-align:right;
-}
+.pp-cycle-right{ text-align:right; }
 .pp-cycle-rightTop{
   font-size: 11px;
   color:#6b7280;
@@ -348,16 +474,231 @@
   font-weight: 900;
 }
 
+/* =========================================================
+   Plans grid + cards
+   ========================================================= */
 .pp-plans{
   margin-top: 12px;
   display:grid;
   grid-template-columns: repeat(3, minmax(0,1fr));
   gap: 14px;
 }
+.pp-plan-card{ min-width: 0; }
 
-.pp-compare{
-  margin-top: 18px;
+.pp-card{
+  border-radius: 22px;
+  border: 1px solid rgba(17,24,39,.10);
+  background:#fff;
+  box-shadow: var(--shadow);
+  padding: 14px;
+  position: relative;
 }
+
+.pp-badges{
+  display:flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pp-badge{
+  font-size: 11px;
+  font-weight: 900;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(17,24,39,.12);
+  background: rgba(17,24,39,.04);
+  color:#0b1220;
+  white-space: nowrap;
+}
+.pp-badge--green{
+  border-color: rgba(34,197,94,.25);
+  background: rgba(34,197,94,.10);
+  color:#14532d;
+}
+.pp-badge--warn{
+  border-color: rgba(245,158,11,.28);
+  background: rgba(245,158,11,.12);
+  color:#78350f;
+}
+.pp-badge--muted{
+  border-color: rgba(148,163,184,.35);
+  background: rgba(148,163,184,.14);
+  color: rgba(15,23,42,.70);
+}
+
+.pp-card-hd{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap: 12px;
+}
+.pp-card-hd h4{
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.15;
+  font-weight: 950;
+  letter-spacing: -.01em;
+}
+.pp-tagline{
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color:#6b7280;
+  max-width: 60ch;
+}
+
+.pp-price{
+  text-align:right;
+  font-weight: 950;
+  font-size: 18px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.pp-price span{
+  display:block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color:#6b7280;
+}
+
+.pp-capacity-pill{
+  margin-top: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(17,24,39,.08);
+  background: rgba(17,24,39,.03);
+  padding: 10px 12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+}
+.pp-capacity-number{
+  font-weight: 950;
+  color: var(--accent, #7fbf3a);
+}
+.pp-capacity-label{
+  font-weight: 900;
+  letter-spacing: .18em;
+  color:#6b7280;
+}
+
+.pp-features{
+  list-style:none;
+  padding: 0;
+  margin: 12px 0 0;
+  display:grid;
+  gap: 10px;
+}
+.pp-features li{
+  display:flex;
+  align-items:flex-start;
+  gap: 10px;
+  color:#111827;
+  font-weight: 800;
+}
+.pp-check{
+  width: 18px;
+  height: 18px;
+  display:grid;
+  place-items:center;
+  border-radius: 999px;
+  background: rgba(163,230,53,.16);
+  border: 1px solid rgba(163,230,53,.35);
+  color: rgba(90,150,30,.95);
+  flex: 0 0 auto;
+}
+
+.pp-card-foot{ margin-top: 14px; }
+
+/* CTA base (tenue) */
+.pp-cta{
+  width: 100%;
+  height: 46px;
+  border-radius: 16px;
+  border: 1px solid rgba(17,24,39,.10);
+  cursor:pointer;
+  font-weight: 950;
+  letter-spacing: .2px;
+  background: rgba(17,24,39,.04);
+  color:#0b1220;
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+.pp-cta:hover{
+  filter: brightness(1.01);        /* ✅ súper tenue */
+  box-shadow: 0 10px 28px rgba(17,24,39,.06);
+}
+.pp-cta:active{ transform: translateY(1px); }
+.pp-cta:disabled{
+  opacity: .65;
+  cursor: not-allowed;
+  transform:none;
+  box-shadow:none;
+}
+
+/* Popular CTA (solo un poquito más) */
+.pp-cta--primary{
+  background: linear-gradient(135deg, rgba(163,230,53,.92) 0%, rgba(110,231,183,.88) 45%, rgba(163,230,53,.92) 100%);
+  color:#071013;
+  border-color: rgba(163,230,53,.45);
+  box-shadow: 0 14px 40px rgba(163,230,53,.14);
+}
+.pp-cta--primary:hover{
+  filter: brightness(1.01);        /* ✅ evita cambio brusco */
+  box-shadow: 0 18px 52px rgba(163,230,53,.16);
+}
+
+/* Premium CTA (Reactivar/Renovar del plan actual) */
+.pp-cta--premium{
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(135deg, rgba(163,230,53,.95) 0%, rgba(110,231,183,.90) 45%, rgba(163,230,53,.95) 100%);
+  color:#071013;
+  border-color: rgba(163,230,53,.55);
+  box-shadow: 0 16px 44px rgba(163,230,53,.16);
+}
+.pp-cta--premium::after{
+  content:"";
+  position:absolute;
+  inset:-2px;
+  border-radius: 18px;
+  background: radial-gradient(80% 80% at 50% 20%, rgba(163,230,53,.16), transparent 60%);
+  z-index:-1;
+  filter: blur(10px);
+  opacity:.85;
+  pointer-events:none;
+}
+.pp-cta--premium:hover{
+  filter: brightness(1.01);        /* ✅ tenue */
+  box-shadow: 0 20px 54px rgba(163,230,53,.18);
+}
+.pp-cta--premium:disabled{
+  background: rgba(17,24,39,.04);
+  border-color: rgba(17,24,39,.10);
+  color: rgba(15,23,42,.55);
+  box-shadow:none;
+}
+
+/* ✅ “Plan actual” pill (en vez de botón) */
+.pp-current-pill{
+  width: 100%;
+  height: 46px;
+  border-radius: 16px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight: 950;
+  letter-spacing: .2px;
+  background: var(--dark);
+  color: whitesmoke;
+  border: 1px solid rgba(17,24,39,.10);
+  user-select:none;
+}
+
+/* =========================================================
+   Compare
+   ========================================================= */
+.pp-compare{ margin-top: 18px; }
 .pp-compare-card--premium{
   border-radius: 22px;
   overflow:hidden;
@@ -365,20 +706,16 @@
   background:#fff;
   box-shadow: 0 18px 60px rgba(17,24,39,.06);
 }
-
 .pp-compare-scroll{
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-
   max-width: 100%;
 }
-
 .pp-compare-table{
   width: 100%;
   min-width: 980px;
 }
-
 .pp-compare-hint{
   padding: 10px 12px;
   font-size: 12px;
@@ -386,31 +723,46 @@
   background: rgba(17,24,39,.02);
 }
 
+/* =========================================================
+   Responsive
+   ========================================================= */
 @media (max-width: 1020px){
-  .pp-top-actions{ justify-content: stretch; }
-  .pp-top-actions .pp-btn{ width: 100%; }
+  .pp-myhero-topRow{
+    flex-direction: column;
+    align-items: stretch;
+  }
 
-  .pp-myhero-top{ flex-direction: column; }
-  .pp-myhero-right{ align-items: stretch; width: 100%; }
-  .pp-myhero-actions{ justify-content: stretch; }
-  .pp-myhero-actions .pp-btn{ width: 100%; }
+  .pp-myhero-priceTop{
+    justify-content: flex-start;
+    text-align: left;
+    min-width: 0;
+    padding-left: 0;
+  }
+  .pp-myhero-price{ text-align: left; }
+
+  .pp-actions-head{
+    flex-direction: column;
+    align-items:flex-start;
+  }
+  .pp-actions-hint{ text-align: left; }
 
   .pp-myhero-grid{ grid-template-columns: repeat(2, minmax(0,1fr)); }
   .pp-plans{ grid-template-columns: 1fr; }
 }
 
 @media (max-width: 520px){
-  .pp-header--dash{ padding: 14px 14px 10px; }
+  .pp-header-card{ padding: 14px 14px 10px; }
   .pp-myhero{ padding: 14px; }
 
-  .pp-title{ font-size: 18px; }
-  .pp-sub{ font-size: 12.5px; }
-
-  .pp-myhero-name{ font-size: 17px; }
-  .pp-myhero-price{ font-size: 18px; }
-
   .pp-myhero-grid{ grid-template-columns: 1fr; }
+
   .pp-cycle-row{ flex-direction: column; text-align:left; }
   .pp-cycle-right{ text-align:left; }
   .pp-cycle-foot{ flex-direction: column; align-items:flex-start; }
+
+  .pp-card-hd{
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pp-price{ text-align:left; }
 }

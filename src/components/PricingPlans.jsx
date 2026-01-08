@@ -488,7 +488,7 @@ export default function PricingPlans() {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === "Enter" && snapToPlan(plan.id)}
               >
-                {isPopular && <div className="pp-badge">Más popular</div>}
+                {isPopular && <div className="pp-badge pp-badge--green">Más popular</div>}
 
                 <header className="pp-card-hd">
                   <div>

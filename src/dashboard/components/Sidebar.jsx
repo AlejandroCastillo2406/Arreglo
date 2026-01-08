@@ -41,7 +41,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
           {can("DASHBOARD") && <NavLink end to="/app" className={navCls} style={{display:'flex',gap:'10px'}}><span>🏠</span>  Dashboard</NavLink>}
           {can("CONCILIACION") && <NavLink to="/app/conciliaciones" className={navCls} style={{display:'flex',gap:'10px'}}><span>📊</span>  Conciliaciones</NavLink>}
           {can("RFC Y GESTION") && <NavLink to="/app/rfcs" className={navCls} style={{display:'flex',gap:'10px'}}><span>📄</span>  RFCs y gestión</NavLink>}
-          {can("REPORTES") && <NavLink to="/app/reportes" className={navCls} style={{display:'flex',gap:'10px'}}><span>📈</span>  Reportes</NavLink>}
+          {/*{can("REPORTES") && <NavLink to="/app/reportes" className={navCls} style={{display:'flex',gap:'10px'}}><span>📈</span>  Reportes</NavLink>}*/}
           {can("PERFIL") && <NavLink to="/app/mi-perfil" className={navCls} style={{display:'flex',gap:'10px'}}><span>👤</span>  Mi Perfil</NavLink>}
           {can("PLAN") && <NavLink to="/app/plan" className={navCls} style={{display:'flex',gap:'10px'}}><span>📝</span>  Plan</NavLink>}
           {can("USUARIOS") && <NavLink to="/app/usuarios" className={navCls} style={{display:'flex',gap:'10px'}}><span>👥</span>  Usuarios</NavLink>}

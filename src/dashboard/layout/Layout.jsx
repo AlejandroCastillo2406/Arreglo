@@ -28,7 +28,27 @@ export default function Layout() {
       />
 
       <main className="ax-content">
-        {/* ...tu header igual... */}
+        {!hideHeader && (
+          <header className="ax-header ax-header--app">
+            <button
+              className="ax-btn ax-btn--icon ax-btn--hamburger ax-hide-desktop"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label="Abrir menú"
+            >
+              <span className="ax-ico" />
+            </button>
+            {isDashboard && (
+              <div className="ax-header__titles">
+                <h3 className="ax-title">Hola, {user?.nombre || "—"}</h3>
+                <p className="ax-subtitle">Esta es tu plataforma de conciliación fiscal.</p>
+              </div>
+            )}
+
+            <div className="ax-header__actions">
+              {/* Aquí puedes poner acciones a la derecha si luego quieres */}
+            </div>
+          </header>
+        )}
 
         <div className="ax-grid" style={{ gridTemplateColumns: isDashboard ? "" : "1fr" }}>
           <section className="ax-col">
