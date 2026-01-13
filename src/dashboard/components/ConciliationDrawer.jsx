@@ -42,16 +42,27 @@ export default function ConciliacionDrawer({ open, onClose, row }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [detalle, setDetalle] = useState(null);
+  const [downloading, setDownloading] = useState(null); // null | "pdf" | "csv"
 
   async function handleDownload(kind) {
-    if (!row?.id) return;
-    const token = getBearerToken();
-    if (!token) {
-      setErr("No hay sesión activa. Inicia sesión de nuevo.");
-      return;
-    }
+  if (!row?.id) return;
+
+  // ✅ bloquea si ya hay una descarga corriendo
+  if (downloading) return;
+
+  const token = getBearerToken();
+  if (!token) {
+    setErr("No hay sesión activa. Inicia sesión de nuevo.");
+    return;
+  }
+
+  setErr("");
+  setDownloading(kind);
+
+  try {
     const suffix = kind === "pdf" ? "descargar-pdf" : "descargar-csv";
     const path = `${VITE_CONCILIACION_DETALLE}/${row.id}/${suffix}`;
+
     await downloadEndpoint({
       baseUrl: VITE_APP_BACKEND,
       path,
@@ -60,7 +71,13 @@ export default function ConciliacionDrawer({ open, onClose, row }) {
       },
       fallbackName: `conciliacion-${row.id}.${kind}`,
     });
+  } catch (e) {
+    setErr(e?.message || "No se pudo descargar el archivo");
+  } finally {
+    setDownloading(null);
   }
+}
+
   // Cargar detalle al abrir con id
   useEffect(() => {
     let alive = true;
@@ -183,22 +200,46 @@ export default function ConciliacionDrawer({ open, onClose, row }) {
 
       {/* Footer */}
       <div className="ax-drawer-footer">
-        <button onClick={() => handleDownload("pdf")} className="ax-btn ax-btn--primary ax-btn-concil">Descargar PDF</button>
-        <button onClick={() => handleDownload("csv")} className="ax-btn ax-btn--ghost ax-btn-dr">Exportar CSV</button>
+        <button
+          onClick={() => handleDownload("pdf")}
+          className="ax-btn ax-btn--primary ax-btn-concil"
+          disabled={!!downloading}
+          aria-busy={downloading === "pdf"}
+          style={{
+            opacity: downloading ? 0.75 : 1,
+            cursor: downloading ? "not-allowed" : "pointer",
+          }}
+        >
+          {downloading === "pdf" ? "Descargando…" : "Descargar PDF"}
+        </button>
+
+        <button
+          onClick={() => handleDownload("csv")}
+          className="ax-btn ax-btn--ghost ax-btn-dr"
+          disabled={!!downloading}
+          aria-busy={downloading === "csv"}
+          style={{
+            opacity: downloading ? 0.75 : 1,
+            cursor: downloading ? "not-allowed" : "pointer",
+          }}
+        >
+          {downloading === "csv" ? "Descargando…" : "Exportar CSV"}
+        </button>
+
         <Link
           to={row ? `/app/conciliaciones/${row.id}` : "#"}
           state={{
-            // pasar info disponible desde la fila seleccionada
-            estado: row?.estado,               // "Completada"
-            fecha: row?.fecha,                 // "2025-11-04 13:22:07"
-            tipo: Array.isArray(row?.tipo) ? row.tipo[0] : row?.tipo, // "Manual"
-            version: row?.version,             // "2025-09-30"
+            estado: row?.estado,
+            fecha: row?.fecha,
+            tipo: Array.isArray(row?.tipo) ? row.tipo[0] : row?.tipo,
+            version: row?.version,
           }}
           style={{ textAlign: "center", fontSize: 12, textDecoration: "underline" }}
         >
           Ver más detalles
         </Link>
       </div>
+
     </div>
   );
 }

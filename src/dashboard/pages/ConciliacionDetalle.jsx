@@ -52,6 +52,7 @@ export default function ConciliacionDetallePage() {
   const token = getBearerToken();
   const { id } = useParams();
   const { state } = useLocation(); // { estado, fecha, tipo, version } desde el drawer
+  const [downloading, setDownloading] = useState(null); // null | "pdf" | "csv"
 
   const [detalle, setDetalle] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -68,10 +69,24 @@ export default function ConciliacionDetallePage() {
   const [sendMsg, setSendMsg] = useState("");
 
   async function handleDownload(kind) {
-    if (!id) return;
+  if (!id) return;
+
+  // ✅ bloquea si ya hay una descarga en curso
+  if (downloading) return;
+
+  const token = getBearerToken();
+  if (!token) {
+    setErr("No hay sesión activa. Inicia sesión de nuevo.");
+    return;
+  }
+
+  setErr("");
+  setDownloading(kind);
+
+  try {
     const suffix = kind === "pdf" ? "descargar-pdf" : "descargar-csv";
     const path = `${VITE_CONCILIACION_DETALLE}/${id}/${suffix}`;
-    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.")
+
     await downloadEndpoint({
       baseUrl: VITE_APP_BACKEND,
       path,
@@ -80,7 +95,13 @@ export default function ConciliacionDetallePage() {
       },
       fallbackName: `conciliacion-${id}.${kind}`,
     });
+  } catch (e) {
+    setErr(e?.message || "No se pudo descargar el archivo");
+  } finally {
+    setDownloading(null);
   }
+}
+
 
   const header = {
     estado: state?.estado || "—",
@@ -120,7 +141,9 @@ export default function ConciliacionDetallePage() {
       alive = false;
     };
   }, [id]);
-
+  useEffect(() => {
+    setDownloading(null);
+  }, [id]);
   // KPIs desde el detalle
   const stats = useMemo(() => {
     const proc = detalle?.rfcs_procesados ?? "—";
@@ -315,16 +338,30 @@ async function handleResendVerification(email) {
           <button
             onClick={() => handleDownload("pdf")}
             className="ax-btn ax-btn--primary ax-btn-concil"
+            disabled={!!downloading}
+            aria-busy={downloading === "pdf"}
+            style={{
+              opacity: downloading ? 0.75 : 1,
+              cursor: downloading ? "not-allowed" : "pointer",
+            }}
           >
-            Descargar PDF
+            {downloading === "pdf" ? "Descargando…" : "Descargar PDF"}
           </button>
+
           <button
             onClick={() => handleDownload("csv")}
             className="ax-btn ax-btn--ghost ax-btn-dr"
+            disabled={!!downloading}
+            aria-busy={downloading === "csv"}
+            style={{
+              opacity: downloading ? 0.75 : 1,
+              cursor: downloading ? "not-allowed" : "pointer",
+            }}
           >
-            Exportar CSV
+            {downloading === "csv" ? "Descargando…" : "Exportar CSV"}
           </button>
         </div>
+
       </div>
 
       {/* KPIs */}
@@ -397,7 +434,7 @@ async function handleResendVerification(email) {
             </div>
           </div>
           <button className="ax-btn ax-btn--ghost" style={{ marginTop: 12 }}>
-            Ver historial SAT completo
+            Descargar CSV SAT completo
           </button>
         </div>
 

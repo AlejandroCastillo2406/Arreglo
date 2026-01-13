@@ -1,5 +1,6 @@
 // src/pages/AddRFCView.jsx (UploadView)
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import "../styles/main-dashboard.css";
 import "../styles/rfcgestion.css";
 import BulkUploadCard from "../components/BulkUploadRFC";
@@ -341,8 +342,8 @@ export default function UploadView() {
             >
               Disponibles: {remaining}
             </span>
-            <a
-              href="/plan"
+            <Link
+              to="/app/plan"
               className="ax-btn ax-btn--ghost"
               style={{
                 marginTop: 0,
@@ -351,7 +352,7 @@ export default function UploadView() {
               }}
             >
               Actualizar plan
-            </a>
+            </Link>
           </div>
         </div>
 

@@ -827,41 +827,99 @@ export function AppDataProvider({ children }) {
   );
 
   const assignGrupoToRfc = useCallback(
-    async (rfc, nombre_grupo) => {
-      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
-      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
-      const token = requireBearer();
+  async (rfc, nombre_grupo) => {
+    const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
+    const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
+    const token = requireBearer();
 
-      const payload = Array.isArray(nombre_grupo) ? nombre_grupo : [nombre_grupo];
+    const payload = Array.isArray(nombre_grupo) ? nombre_grupo : [nombre_grupo];
 
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ grupos: payload }),
-      });
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ grupos: payload }),
+    });
 
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status} ${txt || ""}`);
+    }
+
+    // ✅ 1) Actualización optimista de RFCS (ya lo tenías)
+    setRfcsByKey((prev) => {
+      const next = {};
+      for (const [pageKey, pageInfo] of Object.entries(prev)) {
+        const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+        const newRows = rows.map((row) =>
+          row.rfc === rfc ? { ...row, grupo: payload.join(", "), grupos: payload } : row
+        );
+        next[pageKey] = { ...pageInfo, rows: newRows };
+      }
+      return next;
+    });
+
+    // ✅ 2) Actualización optimista de ALERTAS paginadas (modo sin grupos)
+    setAlertasByPage((prev) => {
+      const next = { ...(prev || {}) };
+
+      for (const [p, info] of Object.entries(next)) {
+        const proveedores = Array.isArray(info?.proveedores) ? info.proveedores : [];
+        if (proveedores.length === 0) continue;
+
+        const updated = proveedores.map((row) =>
+          row?.rfc === rfc ? { ...row, grupos: payload } : row
+        );
+
+        next[p] = { ...info, proveedores: updated };
       }
 
-      setRfcsByKey((prev) => {
-        const next = {};
-        for (const [pageKey, pageInfo] of Object.entries(prev)) {
-          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
-          const newRows = rows.map((row) =>
-            row.rfc === rfc ? { ...row, grupo: payload.join(", "), grupos: payload } : row
-          );
-          next[pageKey] = { ...pageInfo, rows: newRows };
-        }
-        return next;
-      });
-    },
-    [VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT]
-  );
+      return next;
+    });
+
+    // ✅ 3) Actualización optimista de ALERTAS todos (modo con grupos)
+    setAlertasTodosProjected((prev) => {
+      const next = { ...(prev || {}) };
+
+      for (const [key, info] of Object.entries(next)) {
+        const proveedores = Array.isArray(info?.proveedores) ? info.proveedores : [];
+        if (proveedores.length === 0) continue;
+
+        const updated = proveedores.map((row) =>
+          row?.rfc === rfc ? { ...row, grupos: payload } : row
+        );
+
+        next[key] = { ...info, proveedores: updated };
+      }
+
+      return next;
+    });
+
+    // ✅ 4) (Opcional pero recomendado) revalidar desde API para quedar 100% consistente
+    // - si el usuario tiene grupos => refresca /proveedores/todos
+    // - si no tiene grupos => refresca la primera página (o la que uses)
+    try {
+      const myGroups = normalizeGroupsParam(me?.grupos);
+      if (myGroups.length > 0) {
+        await loadAlertasTodos({ force: true, grupos: myGroups });
+      } else {
+        await loadAlertas({ page: 1, force: true });
+      }
+    } catch {
+      // si falla el refetch, al menos ya hicimos update optimista (UI se ve bien)
+    }
+  },
+  [
+    VITE_APP_BACKEND,
+    VITE_PROVEEDORES_EDIT,
+    me,
+    loadAlertas,
+    loadAlertasTodos,
+  ]
+);
+
 
   // =========================
   // PLANES

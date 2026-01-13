@@ -353,8 +353,8 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className="ax-alert-actions">
-                <a
-                  href="/plan"
+                <Link
+                  to="/app/plan"
                   className="ax-btn ax-btn--dark ax-btn-concil"
                   style={{
                     textAlign: "center",
@@ -365,7 +365,7 @@ export default function DashboardPage() {
                   }}
                 >
                   Actualizar plan
-                </a>
+                </Link>
                 <button
                   className="ax-btn ax-btn--ghost ax-btn-dr"
                   onClick={() => setExcedentesOpen(true)}
