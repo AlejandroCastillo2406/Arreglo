@@ -1,5 +1,11 @@
 // src/context/AppDataContext.jsx
-import React, { createContext, useContext, useCallback, useState, useEffect } from "react";
+import React, {
+  createContext,
+  useContext,
+  useCallback,
+  useState,
+  useEffect,
+} from "react";
 import config from "../utils/config";
 
 const {
@@ -8,6 +14,7 @@ const {
   VITE_TENANT_ME,
   VITE_TENANT_STATS,
   VITE_TENANT_PROVEEDORES,
+  VITE_TENANT_PROVEEDORES_TODOS,
   VITE_CONCILIACION_HISTORIAL,
   VITE_TENANT_PROVEEDORES_DASHBOARD,
   VITE_DELETE_PROVEEDOR,
@@ -25,8 +32,6 @@ const CREATE_USER_PATH = "/api/v1/auth/create-user";
 const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
 
 const FAQS_PATH = "/api/v1/faqs/";
-
-
 
 function friendlyApiError(raw = "") {
   let msg = (raw || "").toString().trim();
@@ -55,6 +60,7 @@ function joinUrl(base, path) {
   return base + path;
 }
 
+// ✅ ÚNICA definición (evitamos duplicados)
 function normalizeGroupsParam(grupos) {
   if (!Array.isArray(grupos)) return [];
   return grupos
@@ -62,13 +68,15 @@ function normalizeGroupsParam(grupos) {
     .filter(Boolean);
 }
 
-
+function makeGruposKey(gruposArr = []) {
+  const sorted = [...(gruposArr || [])].sort((a, b) => a.localeCompare(b));
+  return sorted.join(",");
+}
 
 const AppDataContext = createContext(null);
 export const useAppData = () => useContext(AppDataContext);
 
 export function AppDataProvider({ children }) {
-
   // ---------- ME (usuario) ----------
   const [me, setMe] = useState(null);
   const [meLoading, setMeLoading] = useState(false);
@@ -78,15 +86,18 @@ export function AppDataProvider({ children }) {
     localStorage.getItem("axfiis_access_token") ||
     localStorage.getItem("token") ||
     null;
+
   const getBearerHeaders = () => {
     const token = getBearerToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
+
   const requireBearer = () => {
     const token = getBearerToken();
     if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
     return token;
   };
+
   const loadMe = useCallback(
     async ({ force = false } = {}) => {
       const token = getBearerToken();
@@ -118,19 +129,18 @@ export function AppDataProvider({ children }) {
         setMeLoading(false);
       }
     },
-    [VITE_APP_BACKEND, me]
+    [VITE_APP_BACKEND, VITE_ME, me]
   );
 
-  // Cargar /me automáticamente cuando haya token (una vez)
-useEffect(() => {
-  const token = getBearerToken();
-  if (!token) {
-    setMe(null);
-    return;
-  }
-  loadMe({}).catch(() => {});
-}, [loadMe]);
-
+  // Cargar /me automáticamente cuando haya token
+  useEffect(() => {
+    const token = getBearerToken();
+    if (!token) {
+      setMe(null);
+      return;
+    }
+    loadMe({}).catch(() => {});
+  }, [loadMe]);
 
   const updateMe = useCallback(
     async ({ nombre, apellidos, telefono } = {}) => {
@@ -172,13 +182,15 @@ useEffect(() => {
           return body;
         }
       } catch (e) {
-        setMeError(friendlyApiError(e?.message || "No se pudo actualizar tu perfil"));
+        setMeError(
+          friendlyApiError(e?.message || "No se pudo actualizar tu perfil")
+        );
         throw e;
       } finally {
         setMeLoading(false);
       }
     },
-    [VITE_APP_BACKEND]
+    [VITE_APP_BACKEND, VITE_ME]
   );
 
   // ---------- TENANT ME ----------
@@ -193,13 +205,14 @@ useEffect(() => {
       try {
         setTenantMeLoading(true);
         setTenantMeError("");
-        const token = requireBearer()
+        const token = requireBearer();
         const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
         const res = await fetch(url, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
+
         if (!res.ok) {
           const txt = await res.text().catch(() => "");
           throw new Error(txt || `HTTP ${res.status}`);
@@ -210,19 +223,20 @@ useEffect(() => {
         return data;
       } catch (e) {
         setTenantMeError(
-          (e?.message || "Error cargando empresa").replace(/^detail\s*:\s*/i, "").trim()
+          (e?.message || "Error cargando empresa")
+            .replace(/^detail\s*:\s*/i, "")
+            .trim()
         );
         throw e;
       } finally {
         setTenantMeLoading(false);
       }
     },
-    [ tenantMe]
+    [VITE_APP_BACKEND, VITE_TENANT_ME, tenantMe]
   );
 
   const updateTenantMe = useCallback(
     async ({ nombre_comercial, razon_social } = {}) => {
-
       const body = {
         nombre_comercial: (nombre_comercial || "").trim(),
         razon_social: (razon_social || "").trim(),
@@ -231,13 +245,13 @@ useEffect(() => {
       try {
         setTenantMeLoading(true);
         setTenantMeError("");
-        const token = requireBearer()
+        const token = requireBearer();
         const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
         const res = await fetch(url, {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}` 
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(body),
         });
@@ -252,14 +266,16 @@ useEffect(() => {
         else await loadTenantMe({ force: true });
       } catch (e) {
         setTenantMeError(
-          (e?.message || "No se pudo actualizar la empresa").replace(/^detail\s*:\s*/i, "").trim()
+          (e?.message || "No se pudo actualizar la empresa")
+            .replace(/^detail\s*:\s*/i, "")
+            .trim()
         );
         throw e;
       } finally {
         setTenantMeLoading(false);
       }
     },
-    [loadTenantMe]
+    [VITE_APP_BACKEND, VITE_TENANT_ME, loadTenantMe]
   );
 
   /** ---------- STATS ---------- */
@@ -268,117 +284,187 @@ useEffect(() => {
   const [statsError, setStatsError] = useState("");
 
   const loadStats = useCallback(
-  async ({ force = false } = {}) => {
-    const token = requireBearer();
-    if (stats && !force) return stats;
+    async ({ force = false } = {}) => {
+      const token = requireBearer();
+      if (stats && !force) return stats;
 
-    try {
-      setStatsLoading(true);
-      setStatsError("");
+      try {
+        setStatsLoading(true);
+        setStatsError("");
 
-      const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+
+        setStats({
+          total_rfcs: data?.total_rfcs ?? 0,
+          limite_rfcs: data?.limite_rfcs ?? 0,
+          alertas: data?.alertas ?? 0,
+          porcentaje_uso: data?.porcentaje_uso ?? 0,
+          fecha_ultima_conciliacion:
+            data?.ultima_conciliacion_fecha || "No hay fecha disponible",
+        });
+
+        return data;
+      } catch (e) {
+        setStatsError(friendlyApiError(e?.message || "Error al cargar estadísticas"));
+        throw e;
+      } finally {
+        setStatsLoading(false);
       }
+    },
+    [stats, VITE_APP_BACKEND, VITE_TENANT_STATS]
+  );
 
-      const data = await res.json();
-
-      setStats({
-        total_rfcs: data?.total_rfcs ?? 0,
-        limite_rfcs: data?.limite_rfcs ?? 0,
-        alertas: data?.alertas ?? 0,
-        porcentaje_uso: data?.porcentaje_uso ?? 0,
-        fecha_ultima_conciliacion:
-          data?.ultima_conciliacion_fecha || "No hay fecha disponible",
-      });
-
-      return data;
-    } catch (e) {
-      setStatsError(friendlyApiError(e?.message || "Error al cargar estadísticas"));
-      throw e;
-    } finally {
-      setStatsLoading(false);
-    }
-  },
-  [stats, VITE_APP_BACKEND, VITE_TENANT_STATS]
-);
-
-
-  /** ---------- ALERTAS (proveedores) ---------- */
+  /** ---------- ALERTAS (proveedores) PAGINADO (usuario SIN grupos) ---------- */
   const [alertasByPage, setAlertasByPage] = useState({});
   const [alertasLoading, setAlertasLoading] = useState(false);
   const [alertasError, setAlertasError] = useState("");
 
- const loadAlertas = useCallback(
-  async ({ page = 1, force = false, grupos } = {}) => {
-    const token = requireBearer();
-    if (alertasByPage[page] && !force) return alertasByPage[page];
+  const loadAlertas = useCallback(
+    async ({ page = 1, force = false, grupos } = {}) => {
+      const token = requireBearer();
+      if (alertasByPage[page] && !force) return alertasByPage[page];
 
-    try {
-      setAlertasLoading(true);
-      setAlertasError("");
+      try {
+        setAlertasLoading(true);
+        setAlertasError("");
 
-      // ✅ si no te pasan grupos, usa los del usuario (/me)
-      // (si me aún no está cargado, cae a [])
+        // ✅ IMPORTANTE:
+        // /tenants/proveedores (paginado) ES para usuario SIN grupos
+        // Por default NO mandamos grupos desde /me.
+        // Solo si explícitamente te pasan "grupos", se manda filtro (opcional).
+        const gruposFinal = normalizeGroupsParam(grupos ?? []);
+
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
+
+        const params = new URLSearchParams();
+        params.set("pagina", String(page));
+
+        // ⚠️ Normalmente no se usa en dashboard sin grupos, pero lo dejamos por compatibilidad
+        if (gruposFinal.length > 0) {
+          gruposFinal.forEach((g) => params.append("grupo_nombre", g));
+        }
+
+        const url = `${base}?${params.toString()}`;
+
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+
+        const pageInfo = {
+          proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
+          totalPages: data?.total_paginas ?? 1,
+          version_sat: data?.version_sat || null,
+          total: data?.total ?? 0,
+          pagina: data?.pagina ?? page,
+          por_pagina: data?.por_pagina ?? null,
+        };
+
+        setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
+        return pageInfo;
+      } catch (e) {
+        setAlertasError(friendlyApiError(e?.message || "Error cargando alertas"));
+        throw e;
+      } finally {
+        setAlertasLoading(false);
+      }
+    },
+    [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES]
+  );
+
+  /** ---------- ALERTAS (proveedores) TODOS (sin paginación / por grupos) ---------- */
+  const [alertasTodosProjected, setAlertasTodosProjected] = useState({});
+  const [alertasTodosLoading, setAlertasTodosLoading] = useState(false);
+  const [alertasTodosError, setAlertasTodosError] = useState("");
+
+  const loadAlertasTodos = useCallback(
+    async ({ force = false, grupos } = {}) => {
+      const token = requireBearer();
+
+      // ✅ si no te pasan grupos, usa los de /me
       const gruposFromMe = normalizeGroupsParam(me?.grupos);
       const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
 
-      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
-
-      // ✅ armamos query params
-      const params = new URLSearchParams();
-      params.set("pagina", String(page));
-
-      // ✅ SOLO si hay grupos => append grupos=...
-      if (gruposFinal.length > 0) {
-        gruposFinal.forEach((g) => params.append("grupo_nombre", g));
-      }
-      // ✅ si no hay grupos: NO mandes "grupos" (nada de grupos="")
-
-      const url = `${base}?${params.toString()}`;
-
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      // si el usuario no tiene grupos, este endpoint no aplica
+      if (gruposFinal.length === 0) {
+        return {
+          proveedores: [],
+          total: 0,
+          version_sat: null,
+          _grupos: [],
+        };
       }
 
-      const data = await res.json();
+      // ✅ key estable para cache
+      const key = makeGruposKey(gruposFinal);
+      if (alertasTodosProjected[key] && !force) return alertasTodosProjected[key];
 
-     const pageInfo = {
-  proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
-  totalPages: data?.total_paginas ?? 1,
+      try {
+        setAlertasTodosLoading(true);
+        setAlertasTodosError("");
 
-  // ✅ NUEVO: versión SAT para mostrar en Dashboard
-  version_sat: data?.version_sat || null,
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_TODOS);
 
-  // (opcional) por si luego lo quieres usar
-  total: data?.total ?? 0,
-  pagina: data?.pagina ?? page,
-  por_pagina: data?.por_pagina ?? null,
-};
+        // ✅ backend: grupo_nombre por comas
+        const params = new URLSearchParams();
+        params.set("grupo_nombre", key);
 
+        const url = `${base}?${params.toString()}`;
 
-      setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
-      return pageInfo;
-    } catch (e) {
-      setAlertasError(friendlyApiError(e?.message || "Error cargando alertas"));
-      throw e;
-    } finally {
-      setAlertasLoading(false);
-    }
-  },
-  [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES, me]
-);
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+
+        const info = {
+          proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
+          total:
+            data?.total ??
+            (Array.isArray(data?.proveedores) ? data.proveedores.length : 0),
+          version_sat: data?.version_sat || null,
+          _grupos: gruposFinal,
+        };
+
+        setAlertasTodosProjected((prev) => ({ ...prev, [key]: info }));
+        return info;
+      } catch (e) {
+        setAlertasTodosError(
+          friendlyApiError(e?.message || "Error cargando alertas por grupos")
+        );
+        throw e;
+      } finally {
+        setAlertasTodosLoading(false);
+      }
+    },
+    [
+      VITE_APP_BACKEND,
+      VITE_TENANT_PROVEEDORES_TODOS,
+      me,
+      alertasTodosProjected,
+    ]
+  );
 
   /** ---------- CONCILIACIONES (historial) ---------- */
   const [conciliacionesByPage, setConciliacionesByPage] = useState({});
@@ -390,7 +476,7 @@ useEffect(() => {
       if (conciliacionesByPage[page] && !force) return conciliacionesByPage[page];
 
       try {
-        const token = getBearerToken()
+        const token = getBearerToken();
         setConciliacionesLoading(true);
         setConciliacionesError("");
 
@@ -401,7 +487,8 @@ useEffect(() => {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        });        
+        });
+
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -413,7 +500,10 @@ useEffect(() => {
           version: h.version_sat,
           procesados: h.rfcs_procesados,
           coincidencias: h.coincidencias,
-          estado: (h.estado || "").toLowerCase() === "completado" ? "Completada" : h.estado,
+          estado:
+            (h.estado || "").toLowerCase() === "completado"
+              ? "Completada"
+              : h.estado,
         }));
 
         const footer = {
@@ -424,8 +514,20 @@ useEffect(() => {
 
         const pageInfo = {
           rows: mapped,
-          availableVersions: Array.from(new Set((data?.historial || []).map((h) => h.version_sat).filter(Boolean))),
-          availableTipos: Array.from(new Set((data?.historial || []).map((h) => h.tipo_conciliacion).filter(Boolean))),
+          availableVersions: Array.from(
+            new Set(
+              (data?.historial || [])
+                .map((h) => h.version_sat)
+                .filter(Boolean)
+            )
+          ),
+          availableTipos: Array.from(
+            new Set(
+              (data?.historial || [])
+                .map((h) => h.tipo_conciliacion)
+                .filter(Boolean)
+            )
+          ),
           totalPages: data?.total_paginas ?? 1,
           footer,
         };
@@ -439,120 +541,96 @@ useEffect(() => {
         setConciliacionesLoading(false);
       }
     },
-    [ conciliacionesByPage]
+    [conciliacionesByPage, VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL]
   );
 
-  /** ---------- RFCs (vista “Tus RFCsSSSS”) ---------- */
+  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+  const [rfcsByKey, setRfcsByKey] = useState({});
+  const [rfcsLoading, setRfcsLoading] = useState(false);
+  const [rfcsError, setRfcsError] = useState("");
 
- /** ---------- RFCs (vista “Tus RFCs”) ---------- */
-const [rfcsByKey, setRfcsByKey] = useState({});
-const [rfcsLoading, setRfcsLoading] = useState(false);
-const [rfcsError, setRfcsError] = useState("");
+  function makeRfcsCacheKey(page, gruposArr) {
+    const sorted = [...(gruposArr || [])].sort((a, b) => a.localeCompare(b));
+    return `${page}|${sorted.join(",")}`;
+  }
 
-function normalizeGroupsParam(grupos) {
-  // Regla: si viene null/undefined -> []
-  if (!Array.isArray(grupos)) return [];
-  // Mantener tal cual (sin TitleCase) para matcheo exacto backend
-  return grupos
-    .map((g) => (g ?? "").toString().trim())
-    .filter(Boolean);
-}
+  const loadRfcs = useCallback(
+    async ({ page = 1, force = false, grupos } = {}) => {
+      // Si no te pasan grupos, usa los de /me
+      const gruposFromMe = normalizeGroupsParam(me?.grupos);
+      const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
 
-function makeRfcsCacheKey(page, gruposArr) {
-  // key estable: page|g1,g2,g3 (ordenado)
-  const sorted = [...gruposArr].sort((a, b) => a.localeCompare(b));
-  return `${page}|${sorted.join(",")}`;
-}
+      const key = makeRfcsCacheKey(page, gruposFinal);
+      if (rfcsByKey[key] && !force) return rfcsByKey[key];
 
-const loadRfcs = useCallback(
-  async ({ page = 1, force = false, grupos } = {}) => {
-    // Si no te pasan grupos, usa los de /me
-    const meData = me || null;
-    const gruposFromMe = normalizeGroupsParam(meData?.grupos);
-    const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
+      try {
+        setRfcsLoading(true);
+        setRfcsError("");
 
-    const key = makeRfcsCacheKey(page, gruposFinal);
+        const token = requireBearer();
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
 
-    if (rfcsByKey[key] && !force) return rfcsByKey[key];
+        const params = new URLSearchParams();
+        params.set("pagina", String(page));
 
-    try {
-      setRfcsLoading(true);
-      setRfcsError("");
+        // Si hay grupos => grupos=G1&grupos=G2...
+        if (gruposFinal.length > 0) {
+          gruposFinal.forEach((g) => params.append("grupos", g));
+        }
 
-      const token = requireBearer();
-      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+        const url = `${base}?${params.toString()}`;
 
-      // ⚠️ Tu backend usa "pagina" (no "page")
-      const params = new URLSearchParams();
-      params.set("pagina", String(page));
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
-      // ✅ Regla del backend:
-      // - si tiene grupos => grupos=G1&grupos=G2...
-      // - si no tiene => grupos= (vacío)
-      if (gruposFinal.length > 0) {
-  gruposFinal.forEach((g) => params.append("grupos", g));
-}
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
 
+        const data = await res.json();
 
+        const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
 
-      const url = `${base}?${params.toString()}`;
+        const statsRfc = {
+          total_rfcs: data?.total_rfcs ?? 0,
+          rfcs_activos: data?.rfcs_activos ?? 0,
+          rfcs_inactivos: data?.rfcs_inactivos ?? 0,
+          rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
+          fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
+        };
 
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+        const pageInfo = {
+          rows,
+          totalPages: data?.total_paginas ?? 1,
+          stats: statsRfc,
+          _cacheKey: key,
+          _gruposQuery: gruposFinal,
+        };
 
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        setRfcsByKey((prev) => ({ ...prev, [key]: pageInfo }));
+        return pageInfo;
+      } catch (e) {
+        setRfcsError(friendlyApiError(e?.message || "Error cargando RFCs"));
+        throw e;
+      } finally {
+        setRfcsLoading(false);
       }
-
-      const data = await res.json();
-
-      const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
-
-      const statsRfc = {
-        total_rfcs: data?.total_rfcs ?? 0,
-        rfcs_activos: data?.rfcs_activos ?? 0,
-        rfcs_inactivos: data?.rfcs_inactivos ?? 0,
-        rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
-        fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
-      };
-
-      const pageInfo = {
-        rows,
-        totalPages: data?.total_paginas ?? 1,
-        stats: statsRfc,
-        // útil para debugging/UI si quieres:
-        _cacheKey: key,
-        _gruposQuery: gruposFinal,
-      };
-
-      setRfcsByKey((prev) => ({ ...prev, [key]: pageInfo }));
-      return pageInfo;
-    } catch (e) {
-      setRfcsError(friendlyApiError(e?.message || "Error cargando RFCs"));
-      throw e;
-    } finally {
-      setRfcsLoading(false);
-    }
-  },
-  [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
-);
-
+    },
+    [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
+  );
 
   /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
   const deleteProveedorGlobal = useCallback(
     async (rfc, { wasActive = false } = {}) => {
-
       const base = joinUrl(VITE_APP_BACKEND, VITE_DELETE_PROVEEDOR);
       const url = `${base}/${encodeURIComponent(rfc)}`;
-      const token = requireBearer()
+      const token = requireBearer();
+
       const res = await fetch(url, {
         method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}` 
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       if (!res.ok) {
@@ -564,7 +642,6 @@ const loadRfcs = useCallback(
         const next = {};
         for (const [pageKey, pageInfo] of Object.entries(prev)) {
           const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
-
           const existed = rows.some((row) => row.rfc === rfc);
           const newRows = rows.filter((row) => row.rfc !== rfc);
 
@@ -572,9 +649,18 @@ const loadRfcs = useCallback(
           if (existed && pageInfo.stats) {
             newStats = {
               ...pageInfo.stats,
-              total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
-              rfcs_activos: Math.max(0, (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)),
-              rfcs_inactivos: Math.max(0, (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)),
+              total_rfcs: Math.max(
+                0,
+                (pageInfo.stats.total_rfcs || 0) - 1
+              ),
+              rfcs_activos: Math.max(
+                0,
+                (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)
+              ),
+              rfcs_inactivos: Math.max(
+                0,
+                (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)
+              ),
             };
           }
 
@@ -590,20 +676,21 @@ const loadRfcs = useCallback(
         console.error("Error refrescando stats/alertas tras delete:", e);
       }
     },
-    [loadStats, loadAlertas]
+    [VITE_APP_BACKEND, VITE_DELETE_PROVEEDOR, loadStats, loadAlertas]
   );
 
   /** ---------- ADD PROVEEDORES GLOBAL ---------- */
   const addProveedoresGlobal = useCallback(
     async (proveedores = []) => {
       if (!Array.isArray(proveedores) || proveedores.length === 0) return [];
-      const token = requireBearer()
+      const token = requireBearer();
       const base = joinUrl(VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR);
+
       const res = await fetch(base, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}` 
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ proveedores }),
       });
@@ -633,7 +720,7 @@ const loadRfcs = useCallback(
 
       return resultados;
     },
-    [loadStats, loadAlertas, loadRfcs]
+    [VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR, loadStats, loadAlertas, loadRfcs]
   );
 
   /** ---------- GRUPOS RFC ---------- */
@@ -649,15 +736,20 @@ const loadRfcs = useCallback(
       try {
         setGruposLoading(true);
         setGruposError("");
-        const token = requireBearer()
+        const token = requireBearer();
         const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
         const res = await fetch(base, {
-                headers: { Authorization: `Bearer ${token}` },
-        });        
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        const raw = Array.isArray(data?.grupos) ? data.grupos : Array.isArray(data) ? data : [];
+        const raw = Array.isArray(data?.grupos)
+          ? data.grupos
+          : Array.isArray(data)
+          ? data
+          : [];
 
         const normalized = raw
           .map((g, idx) => {
@@ -667,7 +759,9 @@ const loadRfcs = useCallback(
               return { id: idx, nombre_grupo: name };
             }
 
-            const name = (g.nombre_grupo ?? g.nombre ?? g.name ?? "").toString().trim();
+            const name = (g.nombre_grupo ?? g.nombre ?? g.name ?? "")
+              .toString()
+              .trim();
             if (!name) return null;
 
             return {
@@ -687,15 +781,16 @@ const loadRfcs = useCallback(
         setGruposLoading(false);
       }
     },
-    [gruposLoaded, grupos]
+    [gruposLoaded, grupos, VITE_APP_BACKEND, VITE_LISTAR_GRUPOS]
   );
 
   const createGrupo = useCallback(
     async (nombre_grupo) => {
       const trimmed = (nombre_grupo || "").trim();
       if (!trimmed) return null;
-      const token = requireBearer()
+      const token = requireBearer();
       const base = joinUrl(VITE_APP_BACKEND, VITE_CREAR_GRUPO);
+
       const res = await fetch(base, {
         method: "POST",
         headers: {
@@ -717,19 +812,26 @@ const loadRfcs = useCallback(
         const name = created.trim() || trimmed;
         nuevo = { id: name, nombre_grupo: name };
       } else {
-        const name = (created.nombre_grupo ?? created.nombre ?? "").toString().trim() || trimmed;
-        nuevo = { id: created.id ?? created.grupo_id ?? created.uuid ?? name, nombre_grupo: name };
+        const name =
+          (created.nombre_grupo ?? created.nombre ?? "").toString().trim() ||
+          trimmed;
+        nuevo = {
+          id: created.id ?? created.grupo_id ?? created.uuid ?? name,
+          nombre_grupo: name,
+        };
       }
 
       setGrupos((prev) => {
-        const exists = prev.some((g) => g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase());
+        const exists = prev.some(
+          (g) => g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase()
+        );
         if (exists) return prev;
         return [...prev, nuevo];
       });
 
       return nuevo;
     },
-    []
+    [VITE_APP_BACKEND, VITE_CREAR_GRUPO]
   );
 
   const assignGrupoToRfc = useCallback(
@@ -737,8 +839,7 @@ const loadRfcs = useCallback(
       const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
       const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
       const token = requireBearer();
-      
-      
+
       const payload = Array.isArray(nombre_grupo) ? nombre_grupo : [nombre_grupo];
 
       const res = await fetch(url, {
@@ -747,7 +848,6 @@ const loadRfcs = useCallback(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-       
         body: JSON.stringify({ grupos: payload }),
       });
 
@@ -761,7 +861,6 @@ const loadRfcs = useCallback(
         for (const [pageKey, pageInfo] of Object.entries(prev)) {
           const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
           const newRows = rows.map((row) =>
-           
             row.rfc === rfc ? { ...row, grupo: payload.join(", "), grupos: payload } : row
           );
           next[pageKey] = { ...pageInfo, rows: newRows };
@@ -769,11 +868,11 @@ const loadRfcs = useCallback(
         return next;
       });
     },
-    []
+    [VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT]
   );
 
   // =========================
-  // ✅ PLANES (NUEVO)
+  // ✅ PLANES
   // =========================
   const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
@@ -816,12 +915,10 @@ const loadRfcs = useCallback(
   const [myPlanError, setMyPlanError] = useState("");
   const [myPlanLoaded, setMyPlanLoaded] = useState(false);
 
-  // ✅ si cambia la api key, es otro tenant: reset “mi plan”
   useEffect(() => {
     setMyPlan(null);
     setMyPlanLoaded(false);
     setMyPlanError("");
-    // no tocamos plans (son públicos)
   }, []);
 
   const loadMyPlan = useCallback(
@@ -831,12 +928,11 @@ const loadRfcs = useCallback(
       try {
         setMyPlanLoading(true);
         setMyPlanError("");
-        const token = requireBearer()
+        const token = requireBearer();
         const url = joinUrl(VITE_APP_BACKEND, VITE_GET_MY_PLAN);
         const res = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-        }});
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
         if (!res.ok) {
           const txt = await res.text().catch(() => "");
@@ -858,50 +954,49 @@ const loadRfcs = useCallback(
   );
 
   // =========================
-// ✅ FAQS (NUEVO - cache en context)
-// =========================
-const [faqs, setFaqs] = useState([]);
-const [faqsLoading, setFaqsLoading] = useState(false);
-const [faqsError, setFaqsError] = useState("");
-const [faqsLoaded, setFaqsLoaded] = useState(false);
+  // ✅ FAQS
+  // =========================
+  const [faqs, setFaqs] = useState([]);
+  const [faqsLoading, setFaqsLoading] = useState(false);
+  const [faqsError, setFaqsError] = useState("");
+  const [faqsLoaded, setFaqsLoaded] = useState(false);
 
-const loadFaqs = useCallback(
-  async ({ force = false } = {}) => {
-    if (faqsLoaded && !force) return faqs;
+  const loadFaqs = useCallback(
+    async ({ force = false } = {}) => {
+      if (faqsLoaded && !force) return faqs;
 
-    try {
-      setFaqsLoading(true);
-      setFaqsError("");
+      try {
+        setFaqsLoading(true);
+        setFaqsError("");
 
-      const url = joinUrl(VITE_APP_BACKEND, FAQS_PATH);
-      const res = await fetch(url, { method: "GET" });
+        const url = joinUrl(VITE_APP_BACKEND, FAQS_PATH);
+        const res = await fetch(url, { method: "GET" });
 
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => []);
+        const list = Array.isArray(data) ? data : [];
+
+        setFaqs(list);
+        setFaqsLoaded(true);
+        return list;
+      } catch (e) {
+        setFaqs([]);
+        setFaqsLoaded(false);
+        setFaqsError(friendlyApiError(e?.message || "Error cargando FAQs"));
+        throw e;
+      } finally {
+        setFaqsLoading(false);
       }
+    },
+    [VITE_APP_BACKEND, faqsLoaded, faqs]
+  );
 
-      const data = await res.json().catch(() => []);
-      const list = Array.isArray(data) ? data : [];
-
-      setFaqs(list);
-      setFaqsLoaded(true);
-      return list;
-    } catch (e) {
-      setFaqs([]);
-      setFaqsLoaded(false);
-      setFaqsError(friendlyApiError(e?.message || "Error cargando FAQs"));
-      throw e;
-    } finally {
-      setFaqsLoading(false);
-    }
-  },
-  [VITE_APP_BACKEND, faqsLoaded, faqs]
-);
-
-
-    // =========================
-  // ✅ USUARIOS (NUEVO - cache en context)
+  // =========================
+  // ✅ USUARIOS
   // =========================
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -991,7 +1086,10 @@ const loadFaqs = useCallback(
       if (!token) throw new Error("No hay sesión activa.");
       if (!userId) throw new Error("Falta userId.");
 
-      const url = joinUrl(VITE_APP_BACKEND, `${UPDATE_USER_PATH}/${encodeURIComponent(userId)}`);
+      const url = joinUrl(
+        VITE_APP_BACKEND,
+        `${UPDATE_USER_PATH}/${encodeURIComponent(userId)}`
+      );
 
       const res = await fetch(url, {
         method: "PUT",
@@ -1041,7 +1139,9 @@ const loadFaqs = useCallback(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ grupos: Array.isArray(gruposArray) ? gruposArray : [] }),
+        body: JSON.stringify({
+          grupos: Array.isArray(gruposArray) ? gruposArray : [],
+        }),
       });
 
       if (!res.ok) {
@@ -1058,7 +1158,6 @@ const loadFaqs = useCallback(
     [VITE_APP_BACKEND]
   );
 
-
   const value = {
     // stats
     stats: stats || {
@@ -1072,11 +1171,17 @@ const loadFaqs = useCallback(
     statsError,
     loadStats,
 
-    // alertas
+    // alertas paginadas (sin grupos)
     alertasByPage,
     alertasLoading,
     alertasError,
     loadAlertas,
+
+    // ✅ alertas todos (con grupos)
+    alertasTodosProjected,
+    alertasTodosLoading,
+    alertasTodosError,
+    loadAlertasTodos,
 
     // conciliaciones
     conciliacionesByPage,
@@ -1085,7 +1190,7 @@ const loadFaqs = useCallback(
     loadConciliaciones,
 
     // rfcs
-   rfcsByPage: rfcsByKey,
+    rfcsByPage: rfcsByKey,
     rfcsLoading,
     rfcsError,
     loadRfcs,
@@ -1116,7 +1221,7 @@ const loadFaqs = useCallback(
     loadMe,
     updateMe,
 
-    // ✅ planes (nuevo)
+    // planes
     plans,
     plansLoading,
     plansError,
@@ -1144,7 +1249,11 @@ const loadFaqs = useCallback(
     faqsLoaded,
     loadFaqs,
 
+    // helpers (si los ocupas en UI)
+    getBearerHeaders,
   };
 
-  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+  return (
+    <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>
+  );
 }

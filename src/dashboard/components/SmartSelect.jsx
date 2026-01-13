@@ -183,7 +183,7 @@ export default function SmartSelect({
             {isSearchable && (
               <input
                 className="ax-input ax-input--sm ss-search"
-                placeholder="Buscar o añadir…"
+                placeholder="Buscar.."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 autoFocus

@@ -111,6 +111,11 @@ export default function TusRfcsView({ setTab }) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null); // { rfc, razon_social, wasActive }
 
+  // --- Modal eliminar GRUPO (NUEVO) ---
+  const [isDeleteGroupModalOpen, setIsDeleteGroupModalOpen] = useState(false);
+  const [groupToDelete, setGroupToDelete] = useState(null);
+  const [deleteGroupError, setDeleteGroupError] = useState("");
+
   // --- ESTADOS PARA MODALES ---
   // 1. Crear nuevo grupo
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -277,7 +282,7 @@ export default function TusRfcsView({ setTab }) {
     );
   };
 
-  const handleCreateGroupSubmit = async () => {
+const handleCreateGroupSubmit = async () => {
     if (!newGroupName.trim()) return alert("El nombre del grupo es obligatorio.");
     setCreatingGroup(true);
 
@@ -289,12 +294,37 @@ export default function TusRfcsView({ setTab }) {
         nombreFinal;
 
       if (selectedRfcsForGroup.length > 0) {
-        await Promise.all(selectedRfcsForGroup.map((rfc) => assignGrupoToRfc(rfc, realName)));
+        // ✅ CORRECCIÓN AQUÍ:
+        // Iteramos sobre los RFCs seleccionados para calcular sus grupos ACTUALES + el NUEVO
+        const updatePromises = selectedRfcsForGroup.map((rfc) => {
+          // 1. Buscamos la fila actual para ver qué grupos ya tiene
+          const currentRow = rows.find((r) => r.rfc === rfc);
+          const currentGroups = currentRow ? getGroupsOfRow(currentRow) : [];
 
+          // 2. Creamos la lista completa (Anteriores + Nuevo), sin duplicados
+          const combinedGroups = [...new Set([...currentGroups, realName])];
+
+          // 3. Enviamos la LISTA COMPLETA al backend para que no borre los anteriores
+          return assignGrupoToRfc(rfc, combinedGroups);
+        });
+
+        await Promise.all(updatePromises);
+
+        // Actualizamos la vista localmente
         setRows((prev) =>
-          prev.map((row) =>
-            selectedRfcsForGroup.includes(row.rfc) ? { ...row, grupo: realName } : row
-          )
+          prev.map((row) => {
+            if (selectedRfcsForGroup.includes(row.rfc)) {
+              const currentGroups = getGroupsOfRow(row);
+              const updatedGroups = [...new Set([...currentGroups, realName])];
+              
+              return { 
+                ...row, 
+                grupos: updatedGroups, 
+                grupo: updatedGroups.join(", ") 
+              };
+            }
+            return row;
+          })
         );
       }
 
@@ -309,6 +339,7 @@ export default function TusRfcsView({ setTab }) {
       setCreatingGroup(false);
     }
   };
+
 
   // crear grupo inline
   const handleInlineCreateGroup = async (e) => {
@@ -373,6 +404,55 @@ export default function TusRfcsView({ setTab }) {
       setDeletingGroup(null);
     }
   };
+
+  // --- Eliminar grupo desde la Barra Superior (NUEVO) ---
+  const openDeleteGroupFromBar = (groupName) => {
+    setGroupToDelete(groupName);
+    setDeleteGroupError("");
+    setIsDeleteGroupModalOpen(true);
+  };
+
+  const confirmDeleteGroupFromBar = async () => {
+    if (!groupToDelete) return;
+    // Usamos 'deletingGroup' como flag de carga
+    setDeletingGroup(groupToDelete);
+    setDeleteGroupError(""); 
+
+    try {
+      const url = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/grupos/eliminar");
+      const token = requireBearer();
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ nombre_grupo: groupToDelete }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Error HTTP: ${res.status}`);
+      }
+
+      await loadGrupos({ force: true });
+      // Si el filtro actual es el grupo borrado, resetear filtro
+      if (filterGrupo === groupToDelete) {
+          setFilterGrupo("Todos");
+      }
+      setIsDeleteGroupModalOpen(false);
+      setGroupToDelete(null);
+    } catch (error) {
+      console.error("Error eliminando grupo:", error);
+      // ❌ ELIMINADO: alert(`No se pudo eliminar el grupo: ${error.message}`);
+      // ✅ AGREGADO: Guardamos el error para mostrarlo en el modal
+      setDeleteGroupError(error.message || "No se pudo eliminar el grupo.");
+    } finally {
+      setDeletingGroup(null);
+    }
+    
+  };
+
 
   // ---------- helpers backend ----------
   async function updateEstado(rfc, nuevoEstadoTexto) {
@@ -542,23 +622,45 @@ export default function TusRfcsView({ setTab }) {
           <span>+</span> Nuevo grupo
         </button>
 
-        {Array.isArray(grupos) &&
-          grupos.map((g, idx) => (
-            <div key={idx} className="rf-group-chip">
-              <span className="rf-group-chip-dot"></span>
-              {toTitleCase(g.nombre_grupo || g.nombre || g.name || "Grupo")}
-            </div>
-          ))}
+       {Array.isArray(grupos) &&
+          grupos.map((g, idx) => {
+            const groupName = toTitleCase(g.nombre_grupo || g.nombre || g.name || "Grupo");
+            return (
+              <div key={idx} className="rf-group-chip" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span className="rf-group-chip-dot"></span>
+                {groupName}
+                
+                {/* ❌ NUEVO BOTÓN PARA BORRAR GRUPO DESDE LA BARRA */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDeleteGroupFromBar(groupName);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: '#9ca3af',
+                    fontSize: '16px',
+                    lineHeight: '1',
+                    padding: '0 2px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    transition: 'color 0.2s',
+                  }}
+                  onMouseEnter={(e) => e.target.style.color = '#ef4444'}
+                  onMouseLeave={(e) => e.target.style.color = '#9ca3af'}
+                  title="Eliminar grupo"
+                >
+                  &times;
+                </button>
+              </div>
+            );
+          })}
 
         {(!grupos || grupos.length === 0) && !gruposLoading && (
-          <div
-            style={{
-              fontSize: 12,
-              color: "#9ca3af",
-              fontStyle: "italic",
-              paddingLeft: 8,
-            }}
-          >
+          <div style={{ fontSize: 12, color: "#9ca3af", fontStyle: "italic", paddingLeft: 8 }}>
             No hay grupos creados
           </div>
         )}
@@ -1071,6 +1173,46 @@ export default function TusRfcsView({ setTab }) {
           setDeleteTarget(null);
         }}
         onConfirm={confirmDeleteProveedor}
+
+        
+      />
+     <ConfirmModal
+        open={isDeleteGroupModalOpen}
+        tone="danger"
+        // Cambiamos el título si es error
+        title={deleteGroupError ? "Error al eliminar" : "Eliminar grupo"}
+        
+        description={
+          deleteGroupError ? (
+            // VISTA 1: Solo el mensaje de error
+            <div className="ax-error">
+              {deleteGroupError}
+            </div>
+          ) : (
+            // VISTA 2: La pregunta de confirmación original
+            <div>
+              <div style={{ marginBottom: 6 }}>¿Estás seguro de eliminar este grupo?</div>
+              <div style={{ fontWeight: 800, fontSize: "1.1rem" }}>{groupToDelete}</div>
+              <div style={{ marginTop: 10, fontSize: 12, color: "var(--muted)" }}>
+                Esta acción no se puede deshacer. Los RFCs asignados a este grupo dejarán de estarlo.
+              </div>
+            </div>
+          )
+        }
+        
+        // Si hay error, ocultamos el botón de confirmar (null) y cambiamos Cancelar por Cerrar
+        confirmText={deleteGroupError ? null : "Sí, eliminar grupo"}
+        cancelText={deleteGroupError ? "Cerrar" : "Cancelar"}
+        
+        loading={!!deletingGroup}
+        disabled={!groupToDelete}
+        onClose={() => {
+          if (deletingGroup) return;
+          setIsDeleteGroupModalOpen(false);
+          setGroupToDelete(null);
+          setDeleteGroupError("");
+        }}
+        onConfirm={confirmDeleteGroupFromBar}
       />
     </>
   );
