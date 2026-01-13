@@ -1,5 +1,5 @@
 // axfiis-front/src/components/NavBar.jsx
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 
 import "../styles/navbar.css";
@@ -7,11 +7,48 @@ import { useAuth } from "../dashboard/context/AuthContext";
 
 export default function NavBar() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
+
+
+  // ✅ Efecto para detectar scroll
+  useEffect(() => {
+    const handleScroll = () => {
+      // Si baja más de 20px, activamos el fondo sólido/borroso
+      if (window.scrollY > 20) {
+        setScrolled(true);
+      } else {
+        setScrolled(false);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // ✅ NUEVO: Bloquear el scroll del body cuando el menú móvil está abierto
+  useEffect(() => {
+    if (open) {
+      // Bloquea el scroll
+      document.body.style.overflow = "hidden";
+    } else {
+      // Restaura el scroll
+      document.body.style.overflow = "unset";
+    }
+
+    // Cleanup: Asegura que si sales del componente, el scroll vuelva a funcionar
+    return () => {
+      document.body.style.overflow = "unset";
+    };
+  }, [open]);
+
+
+  // ✅ Detecta cuando estás dentro de /faqs
   const isFaqRoute = useMemo(() => {
+    // Puedes usar exacto "/faqs" o permitir subrutas "/faqs/..."
     return location.pathname === "/faqs" || location.pathname.startsWith("/faqs/");
   }, [location.pathname]);
 
@@ -44,6 +81,8 @@ export default function NavBar() {
     navigate("/Contact");
   };
 
+  // ⚠️ Estos scrolls solo tienen sentido en Home.
+  // En /faqs los ocultaremos y no se ejecutan.
   const scrollToPlans = (e) => {
     e.preventDefault();
     const element = document.getElementById("planes");
@@ -63,7 +102,7 @@ export default function NavBar() {
   };
 
   return (
-    <header className="navbar sticky">
+   <header className={`navbar sticky ${scrolled ? "is-scrolled" : ""} ${open ? "nav-solid-force" : ""}`}>
       <div className="nav-inner">
         <a href="/" className="brand" onClick={closeMenu}>
           <span className="logo-dot" /> Cumplia

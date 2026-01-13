@@ -1,9 +1,27 @@
 // src/components/ReporteCumpliaPreview.jsx
-import React from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 export default function ReporteCumpliaPreview() {
+
+  const [isVisible, setIsVisible] = useState(false);
+  const sectionRef = useRef(null);
+
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect(); // Solo animar una vez
+        }
+      },
+      { threshold: 0.2 } // Se activa al ver el 20% del componente
+    );
+    if (sectionRef.current) observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <section className="rc-wrap" id="reporte">
+   <section className="rc-wrap" id="reporte" ref={sectionRef}>
       <style>{`
         .rc-wrap{
           background:var(--dark);
@@ -207,6 +225,72 @@ export default function ReporteCumpliaPreview() {
           line-height:1.7;
         }
 
+
+
+        /* 1. CLASES DE ANIMACIÓN GENERAL */
+        .rc-hidden { opacity: 0; transform: translateY(30px); transition: all 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .rc-visible { opacity: 1; transform: translateY(0); }
+        
+        /* Delay escalonado para textos */
+        .delay-100 { transition-delay: 100ms; }
+        .delay-200 { transition-delay: 200ms; }
+        
+        /* 2. ANIMACIÓN DE LA TABLA "LIVE DATA" */
+        /* Las filas estarán ocultas por defecto y entrarán deslizándose */
+        .rc-detail-table tbody tr {
+           opacity: 0;
+           transform: translateX(-10px);
+           transition: all 0.5s ease;
+        }
+        /* Cuando el padre tiene .rc-visible, las filas entran en cascada */
+        .rc-visible .rc-detail-table tbody tr:nth-child(1) { opacity: 1; transform: translateX(0); transition-delay: 400ms; }
+        .rc-visible .rc-detail-table tbody tr:nth-child(2) { opacity: 1; transform: translateX(0); transition-delay: 550ms; }
+        .rc-visible .rc-detail-table tbody tr:nth-child(3) { opacity: 1; transform: translateX(0); transition-delay: 700ms; }
+        .rc-visible .rc-detail-table tbody tr:nth-child(4) { opacity: 1; transform: translateX(0); transition-delay: 850ms; }
+
+        /* 3. MEJORAS EN EL PREVIEW SHELL (SOMBRA Y GLOW) */
+        .rc-preview-shell {
+          /* ... tus estilos previos ... */
+          transition: transform 0.8s ease, box-shadow 0.8s ease;
+        }
+        /* Efecto 3D sutil al aparecer */
+        .rc-hidden.rc-preview-shell {
+           transform: perspective(1000px) rotateX(10deg) translateY(40px);
+           opacity: 0;
+        }
+        .rc-visible.rc-preview-shell {
+           transform: perspective(1000px) rotateX(0deg) translateY(0);
+           opacity: 1;
+           box-shadow: 0 25px 80px -20px rgba(34, 197, 94, 0.15); /* Glow verde sutil */
+        }
+
+        /* 4. FEATURES CARDS INTERACTIVAS */
+        .rc-feature {
+           /* ... tus estilos previos ... */
+           transition: all 0.3s ease;
+           top: 0;
+           position: relative;
+        }
+        .rc-feature:hover {
+           transform: translateY(-8px);
+           background: rgba(30, 41, 59, 0.95);
+           border-color: rgba(99, 102, 241, 0.5); /* Color índigo suave */
+           box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+        }
+        .rc-feature:hover .rc-feature-icon {
+           background: rgba(99, 102, 241, 0.2);
+           color: #a5b4fc;
+           transform: scale(1.1) rotate(5deg);
+           transition: all 0.3s ease;
+        }
+        
+        /* Animación de entrada para features */
+        .rc-visible .rc-feature:nth-child(1) { transition-delay: 600ms; }
+        .rc-visible .rc-feature:nth-child(2) { transition-delay: 700ms; }
+        .rc-visible .rc-feature:nth-child(3) { transition-delay: 800ms; }
+
+
+
         @media (max-width:900px){
           .rc-preview-shell{margin-bottom:2rem;}
           .rc-features{grid-template-columns:1fr;}
@@ -216,16 +300,20 @@ export default function ReporteCumpliaPreview() {
       <div className="rc-inner">
         {/* Encabezado */}
         <div style={{ marginBottom: "2rem" }}>
-          <div className="rc-eyebrow">Visibilidad total</div>
-          <h2 className="rc-main-title">Así luce tu reporte Cumplia</h2>
-          <p className="rc-subtitle">
-            Monitorea señales federales a diario, visualiza el historial completo y
-            descarga evidencia con trazabilidad ante el SAT.
-          </p>
+          <div className={`rc-eyebrow rc-hidden ${isVisible ? 'rc-visible' : ''}`}>
+        Visibilidad total
+      </div>
+          <h2 className={`rc-main-title rc-hidden delay-100 ${isVisible ? 'rc-visible' : ''}`}>
+        Así luce tu reporte Cumplia
+      </h2>
+         <p className={`rc-subtitle rc-hidden delay-200 ${isVisible ? 'rc-visible' : ''}`}>
+        Monitorea señales federales a diario, visualiza el historial completo y
+        descarga evidencia con trazabilidad ante el SAT.
+      </p>
         </div>
 
         {/* Preview tipo navegador */}
-        <div className="rc-preview-shell">
+       <div className={`rc-preview-shell rc-hidden ${isVisible ? 'rc-visible' : ''}`}>
           <div className="rc-browser-bar">
             <div className="rc-dots">
               <span className="rc-dot rc-dot--red" />
@@ -307,7 +395,7 @@ export default function ReporteCumpliaPreview() {
 
         {/* Features debajo del preview */}
         <div className="rc-features">
-          <div className="rc-feature">
+         <div className={`rc-feature rc-hidden ${isVisible ? 'rc-visible' : ''}`}>
             <div className="rc-feature-icon">🔍</div>
             <div className="rc-feature-title">Resultados claros</div>
             <div className="rc-feature-text">
@@ -316,7 +404,7 @@ export default function ReporteCumpliaPreview() {
             </div>
           </div>
 
-          <div className="rc-feature">
+          <div className={`rc-feature rc-hidden ${isVisible ? 'rc-visible' : ''}`}>
             <div className="rc-feature-icon">⚡</div>
             <div className="rc-feature-title">Velocidad y precisión</div>
             <div className="rc-feature-text">
@@ -325,7 +413,7 @@ export default function ReporteCumpliaPreview() {
             </div>
           </div>
 
-          <div className="rc-feature">
+          <div className={`rc-feature rc-hidden ${isVisible ? 'rc-visible' : ''}`}>
             <div className="rc-feature-icon">📄</div>
             <div className="rc-feature-title">Evidencia de auditoría</div>
             <div className="rc-feature-text">

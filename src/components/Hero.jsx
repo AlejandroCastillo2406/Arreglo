@@ -189,12 +189,14 @@ export default function Hero() {
  
 
 
+  // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
   const handleMainAction = () => {
     if (isAuthenticated) {
       // Si está autenticado -> Dashboard
       navigate("/app");
     } else {
       // Si NO está autenticado -> Vista del PDF
+      // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
       navigate("/doc/demo");
     }
   };
@@ -368,6 +370,7 @@ export default function Hero() {
             ? tenantNombreComercial || tenantRazonSocial
             : tenantNombreComercial || fullName,
 
+        // plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
       };
 
       const regRes = await fetch(registerUrl, {
@@ -381,10 +384,13 @@ export default function Hero() {
         throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
       }
 
+      // ✅ 1) login y guardamos response (trae access_token)
+      const loginRes = await login({ email: regEmail, password: regPassword });
 
       setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
 
 
+      // ✅ 3) si no hay plan, entra normal al dashboard
       navigate("/app/plan", { replace: true });
 
       setRegPassword("");
@@ -1142,6 +1148,7 @@ export default function Hero() {
           border-color: rgba(34,197,94,.28);
         }
           
+        
       `}</style>
     </form>
   );
@@ -1158,6 +1165,7 @@ export default function Hero() {
   return (
     <section
       className="hero"
+      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
       style={
         isAuthenticated
           ? {
@@ -1175,32 +1183,33 @@ export default function Hero() {
     >
       <div
         className="hero-copy"
+        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
         style={
           isAuthenticated
             ? {
-                width: "100%", 
-                maxWidth: "900px", 
+                width: "100%", // Rompe la restricción de ancho del CSS
+                maxWidth: "900px", // Un ancho máximo cómodo para leer
                 margin: "0 auto",
                 marginTop: "0",
                 marginBottom: "0",
                 textAlign: "center",
-                padding: "0 20px",
-                flex: "none", 
+                padding: "0 20px", // Un poco de aire a los lados
+                flex: "none", // Evita que flexbox lo encoja
               }
             : {}
         }
       >
-        <h1>
-          Cumple con el SAT <span className="highlight">sin exponer</span> tus
-          datos
-        </h1>
-        <p>
+       <h1 className="animate-entry-1">
+  Cumple con el SAT <span className="highlight">sin exponer</span> tus datos
+</h1>
+        <p className="animate-entry-2">
           Alertas tempranas antes de que salgan las listas. Conciliación
           automática con cada versión del SAT y tokenización por tenant.
         </p>
 
         <div
-          className="hero-cta"
+          className="hero-cta animate-entry-3"
+          // 🟢 CAMBIO CLAVE 3: Centramos los botones
           style={
             isAuthenticated
               ? { justifyContent: "center", margin: "2rem auto" }
@@ -1239,7 +1248,8 @@ export default function Hero() {
       </div>
 
       {!isAuthenticated && (
-        <aside className="login-card">
+       <div className="animate-entry-card"> 
+   <aside className="login-card login-card-floating">
           {err && (
             <div
               className="ax-login-error"
@@ -1273,6 +1283,7 @@ export default function Hero() {
 
           {mode === "login" ? renderLoginForm() : renderRegisterForm()}
         </aside>
+        </div>
       )}
 
       
@@ -1354,8 +1365,8 @@ export default function Hero() {
               box-shadow:none;
             }
             .fpd-msg{ margin-top:.5rem; font-size:.78rem; color:#9ca3af; }
-            .fpd-msg--err{ color:#fecaca; }
-          `}</style>
+            .fpd-msg--err{ color:#fecaca; }`
+            }</style>
 
           <div className="fpd-modal">
             <div className="fpd-header">
@@ -1404,6 +1415,84 @@ export default function Hero() {
           </div>
         </div>
       )}
+
+       {/* ✅ PON TODAS LAS ANIMACIONES AQUÍ, AL FINAL DEL COMPONENTE */}
+      <style jsx="true">{`
+        /* Animación de entrada suave */
+        @keyframes fadeInUp {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        /* Animación de brillo para texto */
+        @keyframes shine {
+          to {
+            background-position: 200% center;
+          }
+        }
+
+        /* Animación de flotación */
+        @keyframes float {
+          0% { transform: translateY(0px); }
+          50% { transform: translateY(-10px); }
+          100% { transform: translateY(0px); }
+        }
+
+        /* Clases para aplicar la animación con retraso (stagger) */
+        .animate-entry-1 { 
+          animation: fadeInUp 0.8s ease-out forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-2 { 
+          animation: fadeInUp 0.8s ease-out 0.2s forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-3 { 
+          animation: fadeInUp 0.8s ease-out 0.4s forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-card { 
+          animation: fadeInUp 1s ease-out 0.5s forwards; 
+          opacity: 0; 
+        }
+
+        /* Texto con gradiente animado */
+        .highlight {
+          background: linear-gradient(90deg, #22c55e, #86efac, #22c55e);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+          animation: shine 4s linear infinite;
+          font-weight: 800;
+        }
+
+        /* Modificamos la clase .login-card o creamos una envolvente */
+        .login-card-floating {
+          animation: float 6s ease-in-out infinite;
+        }
+
+        /* Transiciones para botones */
+        .btn {
+          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 10px 20px -10px rgba(0,0,0,0.2);
+          filter: brightness(1.05);
+        }
+
+        .btn:active {
+          transform: scale(0.98);
+        }
+      `}</style>
     </section>
   );
 }

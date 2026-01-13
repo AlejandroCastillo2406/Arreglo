@@ -13,18 +13,18 @@ export default function Footer() {
 
         <div className="cols">
           <div>
-            <h4>Producto</h4>
+            {/* <h4>Producto</h4> */}
             <ul>
-              <li><a href="#">Core</a></li>
-              <li><a href="#">Insights</a></li>
-              <li><a href="#">API</a></li>
+              {/* <li><a href="#">Core</a></li>
+              <li><a href="#">Insights</a></li> */}
+              {/* <li><a href="#">API</a></li> */}
             </ul>
           </div>
           <div>
             <h4>Recursos</h4>
             <ul>
-              <li><a href="#">Blog</a></li>
-              <li><a href="#">Guías SAT</a></li>
+              {/* <li><a href="#">Blog</a></li>
+              <li><a href="#">Guías SAT</a></li> */}
               <li><a href="/faqs">FAQ</a></li>
             </ul>
           </div>

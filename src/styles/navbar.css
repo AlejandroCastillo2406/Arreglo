@@ -253,3 +253,63 @@
     padding-inline: 1.25rem;
   }
 }
+
+/* --- 1. ANIMACIÓN DE PULSO (LO QUE PEDISTE) --- */
+@keyframes pulse-green {
+  0% {
+    box-shadow: 0 0 0 0 rgba(127, 191, 58, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(127, 191, 58, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(127, 191, 58, 0);
+  }
+}
+
+.logo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #7fbf3a;
+  /* Reemplazamos el box-shadow estático por la animación */
+  animation: pulse-green 2s infinite; 
+}
+
+/* --- 2. MEJORAS VISUALES (GLASSMORPHISM) --- */
+
+/* Modificamos la navbar base para que sea transparente al inicio */
+.navbar {
+  background: #0a2540; /* Antes era #0a2540 */
+  color: #fff;
+  border-bottom: 1px solid transparent;
+  transition: all 0.3s ease; /* Suaviza el cambio de color al hacer scroll */
+}
+
+/* Esta clase se agregará con React cuando bajes el scroll */
+.navbar.is-scrolled {
+  background: rgba(10, 37, 64, 0.85); /* Color semitransparente */
+  backdrop-filter: blur(12px); /* Efecto vidrio borroso */
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+}
+
+/* Mejora al botón CTA (Hover efecto glow) */
+.actions .cta {
+  transition: all 0.3s ease;
+}
+.actions .cta:hover {
+  background: #113a6b;
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.3); /* Brillo azul suave */
+  transform: translateY(-1px);
+}
+
+
+.navbar.nav-solid-force {
+  background: #0f172a !important; /* Color oscuro sólido (Slate-900) */
+  backdrop-filter: none !important; /* Quitamos el efecto borroso */
+  box-shadow: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: background 0.2s ease;
+}
