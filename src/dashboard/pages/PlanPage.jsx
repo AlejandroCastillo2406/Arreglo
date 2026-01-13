@@ -1,5 +1,5 @@
 // src/pages/PlanPage.jsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import "../styles/plans.css";
 import { useAppData } from "../context/AppDataContext";

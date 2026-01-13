@@ -336,7 +336,7 @@ useEffect(() => {
 
       // ✅ SOLO si hay grupos => append grupos=...
       if (gruposFinal.length > 0) {
-        gruposFinal.forEach((g) => params.append("grupos", g));
+        gruposFinal.forEach((g) => params.append("grupo_nombre", g));
       }
       // ✅ si no hay grupos: NO mandes "grupos" (nada de grupos="")
 
@@ -441,6 +441,8 @@ useEffect(() => {
     },
     [ conciliacionesByPage]
   );
+
+  /** ---------- RFCs (vista “Tus RFCsSSSS”) ---------- */
 
  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
 const [rfcsByKey, setRfcsByKey] = useState({});
@@ -558,7 +560,7 @@ const loadRfcs = useCallback(
         throw new Error(`HTTP ${res.status} ${txt}`);
       }
 
-      setRfcsByPage((prev) => {
+      setRfcsByKey((prev) => {
         const next = {};
         for (const [pageKey, pageInfo] of Object.entries(prev)) {
           const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
@@ -734,14 +736,19 @@ const loadRfcs = useCallback(
     async (rfc, nombre_grupo) => {
       const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
       const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
-      const token = requireBearer()
+      const token = requireBearer();
+      
+      
+      const payload = Array.isArray(nombre_grupo) ? nombre_grupo : [nombre_grupo];
+
       const res = await fetch(url, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}` ,
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ grupo: nombre_grupo || "" }),
+       
+        body: JSON.stringify({ grupos: payload }),
       });
 
       if (!res.ok) {
@@ -749,11 +756,14 @@ const loadRfcs = useCallback(
         throw new Error(`HTTP ${res.status} ${txt || ""}`);
       }
 
-      setRfcsByPage((prev) => {
+      setRfcsByKey((prev) => {
         const next = {};
         for (const [pageKey, pageInfo] of Object.entries(prev)) {
           const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
-          const newRows = rows.map((row) => (row.rfc === rfc ? { ...row, grupo: nombre_grupo || "" } : row));
+          const newRows = rows.map((row) =>
+           
+            row.rfc === rfc ? { ...row, grupo: payload.join(", "), grupos: payload } : row
+          );
           next[pageKey] = { ...pageInfo, rows: newRows };
         }
         return next;
