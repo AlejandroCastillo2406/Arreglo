@@ -53,8 +53,8 @@ function rolIdToName(rolId) {
   switch (rolId) {
     case "5412add3-0078-45fb-a1cd-5b85fdd9b3e3":
       return "Admin";
-    case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
-      return "Editor";
+    //case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
+      //return "Editor";
     case "5113b807-e6ff-4c09-806a-e24c5df418a5":
       return "Viewer";
     default:
@@ -72,7 +72,6 @@ function toTitleCase(str = "") {
 }
 
 function getGroupsOfUser(user) {
-  // backend nuevo: puede venir como user.grupos (array) o user.grupo (string)
   if (Array.isArray(user?.grupos))
     return user.grupos.map((g) => toTitleCase(String(g)));
   if (user?.grupo) {
@@ -93,10 +92,10 @@ const getBearerToken = () =>
   localStorage.getItem("token") ||
   null;
 
-// ✅ Roles (Label -> ID) para el SELECT y payload
+// Roles (Label -> ID) para el SELECT y payload
 const ROLE_IDS = {
   ADMIN: "5412add3-0078-45fb-a1cd-5b85fdd9b3e3",
-  EDITOR: "211fd472-faa1-423e-b309-9e8fd6ee8c93",
+  //EDITOR: "211fd472-faa1-423e-b309-9e8fd6ee8c93",
   VIEWER: "5113b807-e6ff-4c09-806a-e24c5df418a5",
 };
 
@@ -136,7 +135,7 @@ export default function UsuariosPage() {
   const [modalMode, setModalMode] = useState("create"); // "create" | "edit"
   const [editingUser, setEditingUser] = useState(null);
 
-  // ✅ todo desde context (cacheado)
+  // todo desde context (cacheado)
   const {
     users,
     usersLoading,
@@ -193,14 +192,14 @@ export default function UsuariosPage() {
 
   const isInitialLoading = usersLoading && (!users || users.length === 0);
 
-  // ✅ ConfirmModal eliminar
+  // ConfirmModal eliminar
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [locallyDeletedIds, setLocallyDeletedIds] = useState([]);
 
-  // ✅ carga inicial (usa cache del context; si ya está cargado, no vuelve a pedir)
+  // carga inicial (usa cache del context)
   useEffect(() => {
     loadUsers?.({}).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -250,11 +249,18 @@ export default function UsuariosPage() {
     setFormErrors({});
     setShowPassword(false);
 
-    const roleKey =
+    //Se comenta el editor porque estará deshabilitado
+    {{/*const roleKey =
       u?.rol_id === ROLE_IDS.ADMIN
         ? "ADMIN"
         : u?.rol_id === ROLE_IDS.EDITOR
         ? "EDITOR"
+        : "VIEWER";*/}}
+    const roleKey =
+      u?.rol_id === ROLE_IDS.ADMIN
+        ? "ADMIN"
+        : u?.rol_id === ROLE_IDS.VIEWER
+        ? "VIEWER"
         : "VIEWER";
 
          const estadoValue =
@@ -1006,7 +1012,7 @@ export default function UsuariosPage() {
                   onChange={(e) => setField("roleKey", e.target.value)}
                 >
                   <option value="ADMIN">ADMIN</option>
-                  <option value="EDITOR">EDITOR</option>
+                  {/*{<option value="EDITOR">EDITOR</option>}*/}
                   <option value="VIEWER">VIEWER</option>
                 </select>
                 {formErrors.roleKey ? (

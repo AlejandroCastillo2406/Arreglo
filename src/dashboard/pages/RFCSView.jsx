@@ -102,7 +102,6 @@ export default function TusRfcsView({ setTab }) {
 
   const [page, setPage] = useState(1);
 
-  // ✅ NUEVO: PageInfo local (ya no dependemos de rfcsByPage[page])
   const [pageInfo, setPageInfo] = useState(null);
 
   const [removingRfc, setRemovingRfc] = useState("");
@@ -165,7 +164,6 @@ export default function TusRfcsView({ setTab }) {
     });
   }, [grupos]);
 
-  // ✅ Cargar página actual: ahora guardamos el resultado en pageInfo local
   useEffect(() => {
     let mounted = true;
     loadRfcs({ page })
@@ -186,7 +184,6 @@ export default function TusRfcsView({ setTab }) {
     }
   }, [grupos, loadGrupos]);
 
-  // ✅ Cuando cambia pageInfo → actualizar rows + stats locales
   useEffect(() => {
     if (!pageInfo) return;
 
@@ -294,7 +291,6 @@ const handleCreateGroupSubmit = async () => {
         nombreFinal;
 
       if (selectedRfcsForGroup.length > 0) {
-        // ✅ CORRECCIÓN AQUÍ:
         // Iteramos sobre los RFCs seleccionados para calcular sus grupos ACTUALES + el NUEVO
         const updatePromises = selectedRfcsForGroup.map((rfc) => {
           // 1. Buscamos la fila actual para ver qué grupos ya tiene
@@ -414,7 +410,6 @@ const handleCreateGroupSubmit = async () => {
 
   const confirmDeleteGroupFromBar = async () => {
     if (!groupToDelete) return;
-    // Usamos 'deletingGroup' como flag de carga
     setDeletingGroup(groupToDelete);
     setDeleteGroupError(""); 
 
@@ -444,8 +439,6 @@ const handleCreateGroupSubmit = async () => {
       setGroupToDelete(null);
     } catch (error) {
       console.error("Error eliminando grupo:", error);
-      // ❌ ELIMINADO: alert(`No se pudo eliminar el grupo: ${error.message}`);
-      // ✅ AGREGADO: Guardamos el error para mostrarlo en el modal
       setDeleteGroupError(error.message || "No se pudo eliminar el grupo.");
     } finally {
       setDeletingGroup(null);
@@ -515,7 +508,6 @@ const handleCreateGroupSubmit = async () => {
     try {
       await deleteProveedorGlobal(rfc, { wasActive: deleteTarget.wasActive });
 
-      // ✅ opcional: refrescar page actual para que se note inmediatamente en el listado
       // (si el backend cambia paginación después de borrar)
       const info = await loadRfcs({ page, force: true }).catch(() => null);
       if (info) setPageInfo(info);
@@ -1179,7 +1171,6 @@ const handleCreateGroupSubmit = async () => {
      <ConfirmModal
         open={isDeleteGroupModalOpen}
         tone="danger"
-        // Cambiamos el título si es error
         title={deleteGroupError ? "Error al eliminar" : "Eliminar grupo"}
         
         description={
@@ -1200,7 +1191,6 @@ const handleCreateGroupSubmit = async () => {
           )
         }
         
-        // Si hay error, ocultamos el botón de confirmar (null) y cambiamos Cancelar por Cerrar
         confirmText={deleteGroupError ? null : "Sí, eliminar grupo"}
         cancelText={deleteGroupError ? "Cerrar" : "Cancelar"}
         

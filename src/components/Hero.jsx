@@ -189,14 +189,12 @@ export default function Hero() {
  
 
 
-  // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
   const handleMainAction = () => {
     if (isAuthenticated) {
       // Si está autenticado -> Dashboard
       navigate("/app");
     } else {
       // Si NO está autenticado -> Vista del PDF
-      // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
       navigate("/doc/demo");
     }
   };
@@ -370,7 +368,6 @@ export default function Hero() {
             ? tenantNombreComercial || tenantRazonSocial
             : tenantNombreComercial || fullName,
 
-        // plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
       };
 
       const regRes = await fetch(registerUrl, {
@@ -384,13 +381,10 @@ export default function Hero() {
         throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
       }
 
-      // ✅ 1) login y guardamos response (trae access_token)
-      const loginRes = await login({ email: regEmail, password: regPassword });
 
       setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
 
 
-      // ✅ 3) si no hay plan, entra normal al dashboard
       navigate("/app/plan", { replace: true });
 
       setRegPassword("");
@@ -1164,7 +1158,6 @@ export default function Hero() {
   return (
     <section
       className="hero"
-      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
       style={
         isAuthenticated
           ? {
@@ -1182,18 +1175,17 @@ export default function Hero() {
     >
       <div
         className="hero-copy"
-        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
         style={
           isAuthenticated
             ? {
-                width: "100%", // Rompe la restricción de ancho del CSS
-                maxWidth: "900px", // Un ancho máximo cómodo para leer
+                width: "100%", 
+                maxWidth: "900px", 
                 margin: "0 auto",
                 marginTop: "0",
                 marginBottom: "0",
                 textAlign: "center",
-                padding: "0 20px", // Un poco de aire a los lados
-                flex: "none", // Evita que flexbox lo encoja
+                padding: "0 20px",
+                flex: "none", 
               }
             : {}
         }
@@ -1209,7 +1201,6 @@ export default function Hero() {
 
         <div
           className="hero-cta"
-          // 🟢 CAMBIO CLAVE 3: Centramos los botones
           style={
             isAuthenticated
               ? { justifyContent: "center", margin: "2rem auto" }

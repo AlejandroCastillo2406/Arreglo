@@ -42,7 +42,6 @@ async function safeText(res) {
   }
 }
 
-// ✅ Solo usuario mínimo. Nada de grupos/rol/pantallas/tenant/api key/plan_id/tenant_id.
 function sanitizeUser(raw) {
   if (!raw || typeof raw !== "object") return null;
 
@@ -89,7 +88,6 @@ export default function AuthProvider({ children }) {
     if (rt) localStorage.setItem(LS_KEYS.refresh, rt);
     localStorage.setItem(LS_KEYS.expires, String(expiresAt));
 
-    // ✅ Guardar user mínimo SI viene, sin campos extra
     if (u) {
       const clean = sanitizeUser(u);
       setUser(clean);
@@ -135,7 +133,6 @@ export default function AuthProvider({ children }) {
 }
 
 
-  // ✅ hidrata /me y REEMPLAZA user (sin merge), siempre sanitizado
   const refreshMe = async ({ signal, token } = {}) => {
     const t = token || accessToken;
     if (!t) return null;
@@ -171,7 +168,7 @@ export default function AuthProvider({ children }) {
       const data = await res.json(); // { access_token, refresh_token, expires_in, user? }
       persistSession(data);
 
-      // ✅ /me es la fuente de verdad
+
       try {
         await refreshMe({ token: data.access_token });
       } catch {

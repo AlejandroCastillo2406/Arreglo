@@ -42,30 +42,25 @@ function fmtSatVersion(iso) {
 
 export default function DashboardPage() {
   const {
-    // ✅ user
     me,
     meLoading,
     loadMe,
 
-    // ✅ stats (solo sin grupos)
     stats,
     statsLoading,
     statsError,
     loadStats,
 
-    // ✅ alertas paginadas (solo sin grupos)
     alertasByPage,
     alertasLoading,
     alertasError,
     loadAlertas,
 
-    // ✅ alertas todos por grupos (solo con grupos)
     alertasTodosProjected,
     alertasTodosLoading,
     alertasTodosError,
     loadAlertasTodos,
 
-    // ✅ tenant me (plan)
     tenantMe,
     loadTenantMe,
   } = useAppData();
@@ -89,7 +84,6 @@ export default function DashboardPage() {
   const [openGroups, setOpenGroups] = useState({});
   const [groupsDropdownOpen, setGroupsDropdownOpen] = useState(false);
 
-  // ✅ Asegurar /me
   useEffect(() => {
     loadMe?.().catch(() => {});
   }, [loadMe]);
@@ -101,12 +95,12 @@ export default function DashboardPage() {
     return [...myGroups].sort((a, b) => a.localeCompare(b)).join(",");
   }, [myGroups]);
 
-  // ✅ TenantMe (para plan expired banner) — puedes dejarlo aunque haya grupos
+  // TenantMe (para plan expired banner) 
   useEffect(() => {
     loadTenantMe().catch(() => {});
   }, [loadTenantMe]);
 
-  // ✅ plan expired check
+  // plan expired check
   useEffect(() => {
     if (tenantMe && tenantMe.fecha_fin_plan) {
       const fechaFin = new Date(tenantMe.fecha_fin_plan);
@@ -118,13 +112,13 @@ export default function DashboardPage() {
 
   const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
-  // ✅ stats SOLO si NO tiene grupos
+  // stats SOLO si NO tiene grupos
   useEffect(() => {
     if (hasGroups) return;
     loadStats().catch(() => {});
   }, [loadStats, hasGroups]);
 
-  // ✅ cargar alertas según modo
+  // cargar alertas según modo
   useEffect(() => {
     // si todavía está cargando me, espera (opcional)
     if (!me && meLoading) return;
@@ -145,7 +139,7 @@ export default function DashboardPage() {
     myGroups,
   ]);
 
-  // ✅ init UI de grupos: seleccionados + abiertos por default
+  // init UI de grupos: seleccionados + abiertos por default
   useEffect(() => {
     if (!hasGroups) return;
 

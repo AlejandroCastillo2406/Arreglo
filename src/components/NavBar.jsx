@@ -11,9 +11,7 @@ export default function NavBar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // ✅ Detecta cuando estás dentro de /faqs
   const isFaqRoute = useMemo(() => {
-    // Puedes usar exacto "/faqs" o permitir subrutas "/faqs/..."
     return location.pathname === "/faqs" || location.pathname.startsWith("/faqs/");
   }, [location.pathname]);
 
@@ -46,8 +44,6 @@ export default function NavBar() {
     navigate("/Contact");
   };
 
-  // ⚠️ Estos scrolls solo tienen sentido en Home.
-  // En /faqs los ocultaremos y no se ejecutan.
   const scrollToPlans = (e) => {
     e.preventDefault();
     const element = document.getElementById("planes");

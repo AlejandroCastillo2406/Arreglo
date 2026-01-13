@@ -26,7 +26,6 @@ const {
   VITE_GET_MY_PLAN,
 } = config;
 
-// ✅ USERS (nuevo)
 const USERS_PATH = "/api/v1/auth/users";
 const CREATE_USER_PATH = "/api/v1/auth/create-user";
 const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
@@ -60,7 +59,6 @@ function joinUrl(base, path) {
   return base + path;
 }
 
-// ✅ ÚNICA definición (evitamos duplicados)
 function normalizeGroupsParam(grupos) {
   if (!Array.isArray(grupos)) return [];
   return grupos
@@ -338,10 +336,6 @@ export function AppDataProvider({ children }) {
         setAlertasLoading(true);
         setAlertasError("");
 
-        // ✅ IMPORTANTE:
-        // /tenants/proveedores (paginado) ES para usuario SIN grupos
-        // Por default NO mandamos grupos desde /me.
-        // Solo si explícitamente te pasan "grupos", se manda filtro (opcional).
         const gruposFinal = normalizeGroupsParam(grupos ?? []);
 
         const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
@@ -349,7 +343,6 @@ export function AppDataProvider({ children }) {
         const params = new URLSearchParams();
         params.set("pagina", String(page));
 
-        // ⚠️ Normalmente no se usa en dashboard sin grupos, pero lo dejamos por compatibilidad
         if (gruposFinal.length > 0) {
           gruposFinal.forEach((g) => params.append("grupo_nombre", g));
         }
@@ -397,7 +390,6 @@ export function AppDataProvider({ children }) {
     async ({ force = false, grupos } = {}) => {
       const token = requireBearer();
 
-      // ✅ si no te pasan grupos, usa los de /me
       const gruposFromMe = normalizeGroupsParam(me?.grupos);
       const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
 
@@ -411,7 +403,7 @@ export function AppDataProvider({ children }) {
         };
       }
 
-      // ✅ key estable para cache
+      // key estable para cache
       const key = makeGruposKey(gruposFinal);
       if (alertasTodosProjected[key] && !force) return alertasTodosProjected[key];
 
@@ -421,7 +413,7 @@ export function AppDataProvider({ children }) {
 
         const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_TODOS);
 
-        // ✅ backend: grupo_nombre por comas
+        // backend: grupo_nombre por comas
         const params = new URLSearchParams();
         params.set("grupo_nombre", key);
 
@@ -872,7 +864,7 @@ export function AppDataProvider({ children }) {
   );
 
   // =========================
-  // ✅ PLANES
+  // PLANES
   // =========================
   const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(false);
@@ -954,7 +946,7 @@ export function AppDataProvider({ children }) {
   );
 
   // =========================
-  // ✅ FAQS
+  // FAQS
   // =========================
   const [faqs, setFaqs] = useState([]);
   const [faqsLoading, setFaqsLoading] = useState(false);
@@ -996,7 +988,7 @@ export function AppDataProvider({ children }) {
   );
 
   // =========================
-  // ✅ USUARIOS
+  // USUARIOS
   // =========================
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -1177,7 +1169,7 @@ export function AppDataProvider({ children }) {
     alertasError,
     loadAlertas,
 
-    // ✅ alertas todos (con grupos)
+    // alertas todos (con grupos)
     alertasTodosProjected,
     alertasTodosLoading,
     alertasTodosError,

@@ -823,7 +823,7 @@ export default function PlanPage() {
 
     const chosenIsFree = chosenId === FREE_PLAN_ID;
     const chosenIsCurrent = currentId != null && chosenId === currentId;
-    // 🚫 Regla: si ya estás en un plan de pago, NO puedes bajar a Free directamente.
+    //Regla: si ya estás en un plan de pago, NO puedes bajar a Free directamente.
     // Debes cancelar y esperar al fin del periodo.
     if (!isFreePlan && chosenIsFree) {
       // Si ya hay cancelación programada, solo avisamos que espere
@@ -1390,10 +1390,10 @@ useEffect(() => {
               const isCurrent = myPlanPlanId != null && Number(plan?.id) === Number(myPlanPlanId);
               const inactive = plan?.activo === false;
 
-              // ✅ si es el plan actual y hay cancelación programada, NO muestres "Más popular"
+              // si es el plan actual y hay cancelación programada, NO muestres "Más popular"
               const isPopular = !isCurrent && popularPlanId != null && Number(plan?.id) === Number(popularPlanId);
 
-              // ✅ label más claro en el plan actual cuando hay reactivación
+              // label más claro en el plan actual cuando hay reactivación
               const ctaLabel = isCurrent
                 ? shouldReactivate
                   ? "Reactivar plan"
@@ -1410,10 +1410,10 @@ useEffect(() => {
                   : "Contratar"
                 : "Cambiar plan";
 
-              // ✅ botón premium cuando corresponde reactivar/renovar en el plan actual
+              // botón premium cuando corresponde reactivar/renovar en el plan actual
               const isPremiumCTA = (isCurrent && shouldReactivate) || (isCurrent && isExpired && !isFreePlan);
 
-              // ✅ deshabilitar clicks si realmente no aplica
+              // deshabilitar clicks si realmente no aplica
               const disabledCTA =
                 inactive ||
                 myPlanLoading ||

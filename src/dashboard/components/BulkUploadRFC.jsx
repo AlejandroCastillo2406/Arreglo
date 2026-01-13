@@ -61,7 +61,6 @@ export default function BulkUploadCard({ remaining, onAddFromFile }) {
         const headerLine = lines[0];
         const headerCols = headerLine.split(",").map((h) => h.trim());
 
-        // ⬇️ Mapa de índices por header
         const idxMap = validateHeaders(headerCols);
 
         for (let i = 1; i < lines.length; i++) {
