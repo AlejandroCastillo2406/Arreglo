@@ -872,16 +872,57 @@ export default function DashboardPage() {
                                 {renderSortIcon("rfc")}
                               </button>
                             </th>
-                            <th>
-                              <button
-                                type="button"
-                                className="ax-th-sort"
-                                onClick={() => handleSort("estatus")}
-                              >
-                                <span>Estatus SAT</span>
-                                {renderSortIcon("estatus")}
-                              </button>
-                            </th>
+                         <th>
+  <button
+    type="button"
+    className="ax-th-sort"
+    onClick={() => handleSort("estatus")}
+  >
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      Estatus SAT
+      {/* ✅ Solo desktop */}
+      <span className="ax-only-desktop">
+        <InfoTooltip
+          placement="bottom"
+          content={
+            <div>
+              <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                ¿Qué significa?
+              </div>
+              <div>
+                <strong>Definitivo:</strong> el SAT confirma el
+                supuesto definitivo.
+              </div>
+              <div>
+                <strong>Presunto:</strong> aparece como presunto
+                hasta aclaración/desvirtuación.
+              </div>
+              <div>
+                <strong>Desvirtuado:</strong> se aclaró y ya no
+                aplica el supuesto.
+              </div>
+              <div>
+                <strong>Sentencia favorable:</strong>{" "}
+                resolución/judicial favorable al contribuyente.
+              </div>
+              <div>
+                <strong>No disponible:</strong> No se encontró en
+                la versión o no está disponible.
+              </div>
+            </div>
+          }
+        />
+      </span>
+    </span>
+    {renderSortIcon("estatus")}
+  </button>
+</th>
                             <th>
                               <button
                                 type="button"

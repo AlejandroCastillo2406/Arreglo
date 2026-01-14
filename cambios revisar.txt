@@ -1,0 +1,4632 @@
+// src/context/AppDataContext.jsx
+import React, { createContext, useContext, useCallback, useState, useEffect } from "react";
+import config from "../utils/config";
+
+const {
+  VITE_APP_BACKEND,
+  VITE_ME,
+  VITE_TENANT_ME,
+  VITE_TENANT_STATS,
+  VITE_TENANT_PROVEEDORES,
+  VITE_CONCILIACION_HISTORIAL,
+  VITE_TENANT_PROVEEDORES_DASHBOARD,
+  VITE_DELETE_PROVEEDOR,
+  VITE_AGREGAR_PROVEEDOR,
+  VITE_LISTAR_GRUPOS,
+  VITE_CREAR_GRUPO,
+  VITE_PROVEEDORES_EDIT,
+  VITE_GET_PLANS,
+  VITE_GET_MY_PLAN,
+} = config;
+
+// ✅ USERS (nuevo)
+const USERS_PATH = "/api/v1/auth/users";
+const CREATE_USER_PATH = "/api/v1/auth/create-user";
+const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
+
+const FAQS_PATH = "/api/v1/faqs/";
+
+
+
+function friendlyApiError(raw = "") {
+  let msg = (raw || "").toString().trim();
+
+  const jsonMatch = msg.match(/\{[\s\S]*\}$/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      msg =
+        (typeof parsed === "string" && parsed) ||
+        parsed?.detail ||
+        parsed?.message ||
+        parsed?.error ||
+        msg;
+    } catch {}
+  }
+
+  msg = msg.replace(/^detail\s*:\s*/i, "").replace(/^Error:\s*/i, "").trim();
+  return msg || "Ocurrió un error. Intenta de nuevo.";
+}
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
+function normalizeGroupsParam(grupos) {
+  if (!Array.isArray(grupos)) return [];
+  return grupos
+    .map((g) => (g ?? "").toString().trim())
+    .filter(Boolean);
+}
+
+
+
+const AppDataContext = createContext(null);
+export const useAppData = () => useContext(AppDataContext);
+
+export function AppDataProvider({ children }) {
+
+  // ---------- ME (usuario) ----------
+  const [me, setMe] = useState(null);
+  const [meLoading, setMeLoading] = useState(false);
+  const [meError, setMeError] = useState("");
+
+  const getBearerToken = () =>
+    localStorage.getItem("axfiis_access_token") ||
+    localStorage.getItem("token") ||
+    null;
+  const getBearerHeaders = () => {
+    const token = getBearerToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+  const requireBearer = () => {
+    const token = getBearerToken();
+    if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+    return token;
+  };
+  const loadMe = useCallback(
+    async ({ force = false } = {}) => {
+      const token = getBearerToken();
+      if (!token) return null;
+      if (me && !force) return me;
+
+      try {
+        setMeLoading(true);
+        setMeError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_ME);
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+        setMe(data);
+        return data;
+      } catch (e) {
+        setMeError(friendlyApiError(e?.message || "Error cargando tu perfil"));
+        throw e;
+      } finally {
+        setMeLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND, me]
+  );
+
+  // Cargar /me automáticamente cuando haya token (una vez)
+useEffect(() => {
+  const token = getBearerToken();
+  if (!token) {
+    setMe(null);
+    return;
+  }
+  loadMe({}).catch(() => {});
+}, [loadMe]);
+
+
+  const updateMe = useCallback(
+    async ({ nombre, apellidos, telefono } = {}) => {
+      const token = getBearerToken();
+      if (!token) return null;
+
+      const body = {
+        nombre: (nombre || "").trim(),
+        apellidos: (apellidos || "").trim(),
+        telefono: (telefono || "").trim(),
+      };
+
+      try {
+        setMeLoading(true);
+        setMeError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_ME);
+        const res = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const updated = await res.json().catch(() => null);
+
+        if (updated && typeof updated === "object") {
+          setMe((prev) => ({ ...(prev || {}), ...updated }));
+          return updated;
+        } else {
+          setMe((prev) => ({ ...(prev || {}), ...body }));
+          return body;
+        }
+      } catch (e) {
+        setMeError(friendlyApiError(e?.message || "No se pudo actualizar tu perfil"));
+        throw e;
+      } finally {
+        setMeLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND]
+  );
+
+  // ---------- TENANT ME ----------
+  const [tenantMe, setTenantMe] = useState(null);
+  const [tenantMeLoading, setTenantMeLoading] = useState(false);
+  const [tenantMeError, setTenantMeError] = useState("");
+
+  const loadTenantMe = useCallback(
+    async ({ force = false } = {}) => {
+      if (tenantMe && !force) return tenantMe;
+
+      try {
+        setTenantMeLoading(true);
+        setTenantMeError("");
+        const token = requireBearer()
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(txt || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        setTenantMe(data);
+        return data;
+      } catch (e) {
+        setTenantMeError(
+          (e?.message || "Error cargando empresa").replace(/^detail\s*:\s*/i, "").trim()
+        );
+        throw e;
+      } finally {
+        setTenantMeLoading(false);
+      }
+    },
+    [ tenantMe]
+  );
+
+  const updateTenantMe = useCallback(
+    async ({ nombre_comercial, razon_social } = {}) => {
+
+      const body = {
+        nombre_comercial: (nombre_comercial || "").trim(),
+        razon_social: (razon_social || "").trim(),
+      };
+
+      try {
+        setTenantMeLoading(true);
+        setTenantMeError("");
+        const token = requireBearer()
+        const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_ME);
+        const res = await fetch(url, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}` 
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(txt || `HTTP ${res.status}`);
+        }
+
+        const updated = await res.json().catch(() => null);
+        if (updated && typeof updated === "object") setTenantMe(updated);
+        else await loadTenantMe({ force: true });
+      } catch (e) {
+        setTenantMeError(
+          (e?.message || "No se pudo actualizar la empresa").replace(/^detail\s*:\s*/i, "").trim()
+        );
+        throw e;
+      } finally {
+        setTenantMeLoading(false);
+      }
+    },
+    [loadTenantMe]
+  );
+
+  /** ---------- STATS ---------- */
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState("");
+
+  const loadStats = useCallback(
+  async ({ force = false } = {}) => {
+    const token = requireBearer();
+    if (stats && !force) return stats;
+
+    try {
+      setStatsLoading(true);
+      setStatsError("");
+
+      const url = joinUrl(VITE_APP_BACKEND, VITE_TENANT_STATS);
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      setStats({
+        total_rfcs: data?.total_rfcs ?? 0,
+        limite_rfcs: data?.limite_rfcs ?? 0,
+        alertas: data?.alertas ?? 0,
+        porcentaje_uso: data?.porcentaje_uso ?? 0,
+        fecha_ultima_conciliacion:
+          data?.ultima_conciliacion_fecha || "No hay fecha disponible",
+      });
+
+      return data;
+    } catch (e) {
+      setStatsError(friendlyApiError(e?.message || "Error al cargar estadísticas"));
+      throw e;
+    } finally {
+      setStatsLoading(false);
+    }
+  },
+  [stats, VITE_APP_BACKEND, VITE_TENANT_STATS]
+);
+
+
+  /** ---------- ALERTAS (proveedores) ---------- */
+  const [alertasByPage, setAlertasByPage] = useState({});
+  const [alertasLoading, setAlertasLoading] = useState(false);
+  const [alertasError, setAlertasError] = useState("");
+
+ const loadAlertas = useCallback(
+  async ({ page = 1, force = false, grupos } = {}) => {
+    const token = requireBearer();
+    if (alertasByPage[page] && !force) return alertasByPage[page];
+
+    try {
+      setAlertasLoading(true);
+      setAlertasError("");
+
+      // ✅ si no te pasan grupos, usa los del usuario (/me)
+      // (si me aún no está cargado, cae a [])
+      const gruposFromMe = normalizeGroupsParam(me?.grupos);
+      const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES);
+
+      // ✅ armamos query params
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+
+      // ✅ SOLO si hay grupos => append grupos=...
+      if (gruposFinal.length > 0) {
+        gruposFinal.forEach((g) => params.append("grupo_nombre", g));
+      }
+      // ✅ si no hay grupos: NO mandes "grupos" (nada de grupos="")
+
+      const url = `${base}?${params.toString()}`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+     const pageInfo = {
+  proveedores: Array.isArray(data?.proveedores) ? data.proveedores : [],
+  totalPages: data?.total_paginas ?? 1,
+
+  // ✅ NUEVO: versión SAT para mostrar en Dashboard
+  version_sat: data?.version_sat || null,
+
+  // (opcional) por si luego lo quieres usar
+  total: data?.total ?? 0,
+  pagina: data?.pagina ?? page,
+  por_pagina: data?.por_pagina ?? null,
+};
+
+
+      setAlertasByPage((prev) => ({ ...prev, [page]: pageInfo }));
+      return pageInfo;
+    } catch (e) {
+      setAlertasError(friendlyApiError(e?.message || "Error cargando alertas"));
+      throw e;
+    } finally {
+      setAlertasLoading(false);
+    }
+  },
+  [alertasByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES, me]
+);
+
+
+  /** ---------- CONCILIACIONES (historial) ---------- */
+  const [conciliacionesByPage, setConciliacionesByPage] = useState({});
+  const [conciliacionesLoading, setConciliacionesLoading] = useState(false);
+  const [conciliacionesError, setConciliacionesError] = useState("");
+
+  const loadConciliaciones = useCallback(
+    async ({ page = 1, force = false } = {}) => {
+      if (conciliacionesByPage[page] && !force) return conciliacionesByPage[page];
+
+      try {
+        const token = getBearerToken()
+        setConciliacionesLoading(true);
+        setConciliacionesError("");
+
+        const base = joinUrl(VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL);
+        const url = `${base}?pagina=${encodeURIComponent(page)}`;
+
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });        
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const mapped = (data?.historial || []).map((h) => ({
+          id: h.id,
+          fecha: h.fecha_conciliacion,
+          tipo: [h.tipo_conciliacion],
+          tipoConciliacion: h.tipo_conciliacion,
+          version: h.version_sat,
+          procesados: h.rfcs_procesados,
+          coincidencias: h.coincidencias,
+          estado: (h.estado || "").toLowerCase() === "completado" ? "Completada" : h.estado,
+        }));
+
+        const footer = {
+          rfc_mes: data?.rfcs_mes || 0,
+          tiempo_promedio_ms: data?.tiempo_promedio_ms || 0,
+          conciliaciones_totales: data?.conciliaciones_mes || 0,
+        };
+
+        const pageInfo = {
+          rows: mapped,
+          availableVersions: Array.from(new Set((data?.historial || []).map((h) => h.version_sat).filter(Boolean))),
+          availableTipos: Array.from(new Set((data?.historial || []).map((h) => h.tipo_conciliacion).filter(Boolean))),
+          totalPages: data?.total_paginas ?? 1,
+          footer,
+        };
+
+        setConciliacionesByPage((prev) => ({ ...prev, [page]: pageInfo }));
+        return pageInfo;
+      } catch (e) {
+        setConciliacionesError(e.message || "Error cargando conciliaciones");
+        throw e;
+      } finally {
+        setConciliacionesLoading(false);
+      }
+    },
+    [ conciliacionesByPage]
+  );
+
+  /** ---------- RFCs (vista “Tus RFCsSSSS”) ---------- */
+
+ /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+const [rfcsByKey, setRfcsByKey] = useState({});
+const [rfcsLoading, setRfcsLoading] = useState(false);
+const [rfcsError, setRfcsError] = useState("");
+
+function normalizeGroupsParam(grupos) {
+  // Regla: si viene null/undefined -> []
+  if (!Array.isArray(grupos)) return [];
+  // Mantener tal cual (sin TitleCase) para matcheo exacto backend
+  return grupos
+    .map((g) => (g ?? "").toString().trim())
+    .filter(Boolean);
+}
+
+function makeRfcsCacheKey(page, gruposArr) {
+  // key estable: page|g1,g2,g3 (ordenado)
+  const sorted = [...gruposArr].sort((a, b) => a.localeCompare(b));
+  return `${page}|${sorted.join(",")}`;
+}
+
+const loadRfcs = useCallback(
+  async ({ page = 1, force = false, grupos } = {}) => {
+    // Si no te pasan grupos, usa los de /me
+    const meData = me || null;
+    const gruposFromMe = normalizeGroupsParam(meData?.grupos);
+    const gruposFinal = normalizeGroupsParam(grupos ?? gruposFromMe);
+
+    const key = makeRfcsCacheKey(page, gruposFinal);
+
+    if (rfcsByKey[key] && !force) return rfcsByKey[key];
+
+    try {
+      setRfcsLoading(true);
+      setRfcsError("");
+
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+
+      // ⚠️ Tu backend usa "pagina" (no "page")
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+
+      // ✅ Regla del backend:
+      // - si tiene grupos => grupos=G1&grupos=G2...
+      // - si no tiene => grupos= (vacío)
+      if (gruposFinal.length > 0) {
+  gruposFinal.forEach((g) => params.append("grupos", g));
+}
+
+
+
+      const url = `${base}?${params.toString()}`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+
+      const statsRfc = {
+        total_rfcs: data?.total_rfcs ?? 0,
+        rfcs_activos: data?.rfcs_activos ?? 0,
+        rfcs_inactivos: data?.rfcs_inactivos ?? 0,
+        rfcs_con_alerta: data?.rfcs_con_alerta ?? 0,
+        fecha_ultima_conciliacion: data?.fecha_ultima_conciliacion || null,
+      };
+
+      const pageInfo = {
+        rows,
+        totalPages: data?.total_paginas ?? 1,
+        stats: statsRfc,
+        // útil para debugging/UI si quieres:
+        _cacheKey: key,
+        _gruposQuery: gruposFinal,
+      };
+
+      setRfcsByKey((prev) => ({ ...prev, [key]: pageInfo }));
+      return pageInfo;
+    } catch (e) {
+      setRfcsError(friendlyApiError(e?.message || "Error cargando RFCs"));
+      throw e;
+    } finally {
+      setRfcsLoading(false);
+    }
+  },
+  [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
+);
+
+
+  /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
+  const deleteProveedorGlobal = useCallback(
+    async (rfc, { wasActive = false } = {}) => {
+
+      const base = joinUrl(VITE_APP_BACKEND, VITE_DELETE_PROVEEDOR);
+      const url = `${base}/${encodeURIComponent(rfc)}`;
+      const token = requireBearer()
+      const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}` 
+        },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt}`);
+      }
+
+      setRfcsByKey((prev) => {
+        const next = {};
+        for (const [pageKey, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+
+          const existed = rows.some((row) => row.rfc === rfc);
+          const newRows = rows.filter((row) => row.rfc !== rfc);
+
+          let newStats = pageInfo.stats;
+          if (existed && pageInfo.stats) {
+            newStats = {
+              ...pageInfo.stats,
+              total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
+              rfcs_activos: Math.max(0, (pageInfo.stats.rfcs_activos || 0) - (wasActive ? 1 : 0)),
+              rfcs_inactivos: Math.max(0, (pageInfo.stats.rfcs_inactivos || 0) - (!wasActive ? 1 : 0)),
+            };
+          }
+
+          next[pageKey] = { ...pageInfo, rows: newRows, stats: newStats };
+        }
+        return next;
+      });
+
+      try {
+        await loadStats({ force: true });
+        await loadAlertas({ page: 1, force: true });
+      } catch (e) {
+        console.error("Error refrescando stats/alertas tras delete:", e);
+      }
+    },
+    [loadStats, loadAlertas]
+  );
+
+  /** ---------- ADD PROVEEDORES GLOBAL ---------- */
+  const addProveedoresGlobal = useCallback(
+    async (proveedores = []) => {
+      if (!Array.isArray(proveedores) || proveedores.length === 0) return [];
+      const token = requireBearer()
+      const base = joinUrl(VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR);
+      const res = await fetch(base, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ proveedores }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      let resultados = [];
+      try {
+        const data = await res.json();
+        if (Array.isArray(data?.resultados)) resultados = data.resultados;
+      } catch {
+        resultados = [];
+      }
+
+      try {
+        await Promise.all([
+          loadStats({ force: true }),
+          loadAlertas({ page: 1, force: true }),
+          loadRfcs({ page: 1, force: true }),
+        ]);
+      } catch (e) {
+        console.error("Error refrescando datos tras agregar proveedores:", e);
+      }
+
+      return resultados;
+    },
+    [loadStats, loadAlertas, loadRfcs]
+  );
+
+  /** ---------- GRUPOS RFC ---------- */
+  const [grupos, setGrupos] = useState([]);
+  const [gruposLoading, setGruposLoading] = useState(false);
+  const [gruposError, setGruposError] = useState("");
+  const [gruposLoaded, setGruposLoaded] = useState(false);
+
+  const loadGrupos = useCallback(
+    async ({ force = false } = {}) => {
+      if (gruposLoaded && !force) return grupos;
+
+      try {
+        setGruposLoading(true);
+        setGruposError("");
+        const token = requireBearer()
+        const base = joinUrl(VITE_APP_BACKEND, VITE_LISTAR_GRUPOS);
+        const res = await fetch(base, {
+                headers: { Authorization: `Bearer ${token}` },
+        });        
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const raw = Array.isArray(data?.grupos) ? data.grupos : Array.isArray(data) ? data : [];
+
+        const normalized = raw
+          .map((g, idx) => {
+            if (typeof g === "string") {
+              const name = g.trim();
+              if (!name) return null;
+              return { id: idx, nombre_grupo: name };
+            }
+
+            const name = (g.nombre_grupo ?? g.nombre ?? g.name ?? "").toString().trim();
+            if (!name) return null;
+
+            return {
+              id: g.id ?? g.grupo_id ?? g.uuid ?? name,
+              nombre_grupo: name,
+            };
+          })
+          .filter(Boolean);
+
+        setGrupos(normalized);
+        setGruposLoaded(true);
+        return normalized;
+      } catch (e) {
+        setGruposError(e.message || "Error al cargar grupos");
+        throw e;
+      } finally {
+        setGruposLoading(false);
+      }
+    },
+    [gruposLoaded, grupos]
+  );
+
+  const createGrupo = useCallback(
+    async (nombre_grupo) => {
+      const trimmed = (nombre_grupo || "").trim();
+      if (!trimmed) return null;
+      const token = requireBearer()
+      const base = joinUrl(VITE_APP_BACKEND, VITE_CREAR_GRUPO);
+      const res = await fetch(base, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ nombre_grupo: trimmed }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      const created = await res.json();
+
+      let nuevo;
+      if (typeof created === "string") {
+        const name = created.trim() || trimmed;
+        nuevo = { id: name, nombre_grupo: name };
+      } else {
+        const name = (created.nombre_grupo ?? created.nombre ?? "").toString().trim() || trimmed;
+        nuevo = { id: created.id ?? created.grupo_id ?? created.uuid ?? name, nombre_grupo: name };
+      }
+
+      setGrupos((prev) => {
+        const exists = prev.some((g) => g.nombre_grupo.toLowerCase() === nuevo.nombre_grupo.toLowerCase());
+        if (exists) return prev;
+        return [...prev, nuevo];
+      });
+
+      return nuevo;
+    },
+    []
+  );
+
+  const assignGrupoToRfc = useCallback(
+    async (rfc, nombre_grupo) => {
+      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
+      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
+      const token = requireBearer();
+      
+      
+      const payload = Array.isArray(nombre_grupo) ? nombre_grupo : [nombre_grupo];
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+       
+        body: JSON.stringify({ grupos: payload }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} ${txt || ""}`);
+      }
+
+      setRfcsByKey((prev) => {
+        const next = {};
+        for (const [pageKey, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+          const newRows = rows.map((row) =>
+           
+            row.rfc === rfc ? { ...row, grupo: payload.join(", "), grupos: payload } : row
+          );
+          next[pageKey] = { ...pageInfo, rows: newRows };
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  // =========================
+  // ✅ PLANES (NUEVO)
+  // =========================
+  const [plans, setPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansError, setPlansError] = useState("");
+  const [plansLoaded, setPlansLoaded] = useState(false);
+
+  const loadPlans = useCallback(
+    async ({ force = false } = {}) => {
+      if (plansLoaded && !force) return plans;
+
+      try {
+        setPlansLoading(true);
+        setPlansError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, VITE_GET_PLANS);
+        const res = await fetch(url);
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data?.planes) ? data.planes : [];
+
+        setPlans(list);
+        setPlansLoaded(true);
+        return list;
+      } catch (e) {
+        setPlansError(friendlyApiError(e?.message || "Error al cargar planes"));
+        throw e;
+      } finally {
+        setPlansLoading(false);
+      }
+    },
+    [plansLoaded, plans, VITE_APP_BACKEND, VITE_GET_PLANS]
+  );
+
+  const [myPlan, setMyPlan] = useState(null);
+  const [myPlanLoading, setMyPlanLoading] = useState(false);
+  const [myPlanError, setMyPlanError] = useState("");
+  const [myPlanLoaded, setMyPlanLoaded] = useState(false);
+
+  // ✅ si cambia la api key, es otro tenant: reset “mi plan”
+  useEffect(() => {
+    setMyPlan(null);
+    setMyPlanLoaded(false);
+    setMyPlanError("");
+    // no tocamos plans (son públicos)
+  }, []);
+
+  const loadMyPlan = useCallback(
+    async ({ force = false } = {}) => {
+      if (myPlanLoaded && !force) return myPlan;
+
+      try {
+        setMyPlanLoading(true);
+        setMyPlanError("");
+        const token = requireBearer()
+        const url = joinUrl(VITE_APP_BACKEND, VITE_GET_MY_PLAN);
+        const res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+        }});
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => null);
+        setMyPlan(data || null);
+        setMyPlanLoaded(true);
+        return data || null;
+      } catch (e) {
+        setMyPlanError(friendlyApiError(e?.message || "Error al cargar tu plan"));
+        throw e;
+      } finally {
+        setMyPlanLoading(false);
+      }
+    },
+    [myPlanLoaded, myPlan, VITE_APP_BACKEND, VITE_GET_MY_PLAN]
+  );
+
+  // =========================
+// ✅ FAQS (NUEVO - cache en context)
+// =========================
+const [faqs, setFaqs] = useState([]);
+const [faqsLoading, setFaqsLoading] = useState(false);
+const [faqsError, setFaqsError] = useState("");
+const [faqsLoaded, setFaqsLoaded] = useState(false);
+
+const loadFaqs = useCallback(
+  async ({ force = false } = {}) => {
+    if (faqsLoaded && !force) return faqs;
+
+    try {
+      setFaqsLoading(true);
+      setFaqsError("");
+
+      const url = joinUrl(VITE_APP_BACKEND, FAQS_PATH);
+      const res = await fetch(url, { method: "GET" });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json().catch(() => []);
+      const list = Array.isArray(data) ? data : [];
+
+      setFaqs(list);
+      setFaqsLoaded(true);
+      return list;
+    } catch (e) {
+      setFaqs([]);
+      setFaqsLoaded(false);
+      setFaqsError(friendlyApiError(e?.message || "Error cargando FAQs"));
+      throw e;
+    } finally {
+      setFaqsLoading(false);
+    }
+  },
+  [VITE_APP_BACKEND, faqsLoaded, faqs]
+);
+
+
+    // =========================
+  // ✅ USUARIOS (NUEVO - cache en context)
+  // =========================
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
+  const [usersLoaded, setUsersLoaded] = useState(false);
+
+  const loadUsers = useCallback(
+    async ({ force = false } = {}) => {
+      const token = getBearerToken();
+      if (!token) {
+        setUsers([]);
+        setUsersLoaded(false);
+        setUsersError("No hay sesión activa. Inicia sesión para ver usuarios.");
+        return [];
+      }
+
+      if (usersLoaded && !force) return users;
+
+      try {
+        setUsersLoading(true);
+        setUsersError("");
+
+        const url = joinUrl(VITE_APP_BACKEND, USERS_PATH);
+        const res = await fetch(url, {
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json().catch(() => []);
+        const list = Array.isArray(data) ? data : [];
+        setUsers(list);
+        setUsersLoaded(true);
+        return list;
+      } catch (e) {
+        setUsers([]);
+        setUsersLoaded(false);
+        setUsersError(friendlyApiError(e?.message || "Error cargando usuarios"));
+        throw e;
+      } finally {
+        setUsersLoading(false);
+      }
+    },
+    [VITE_APP_BACKEND, usersLoaded, users]
+  );
+
+  const createUser = useCallback(
+    async (payload) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+
+      const url = joinUrl(VITE_APP_BACKEND, CREATE_USER_PATH);
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload || {}),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const created = await res.json().catch(() => null);
+
+      await loadUsers({ force: true });
+      return created;
+    },
+    [VITE_APP_BACKEND, loadUsers]
+  );
+
+  const updateUser = useCallback(
+    async (userId, payload) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+      if (!userId) throw new Error("Falta userId.");
+
+      const url = joinUrl(VITE_APP_BACKEND, `${UPDATE_USER_PATH}/${encodeURIComponent(userId)}`);
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload || {}),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const updated = await res.json().catch(() => null);
+
+      if (updated && typeof updated === "object") {
+        setUsers((prev) =>
+          prev.map((u) => (u?.id === userId ? { ...u, ...updated } : u))
+        );
+      } else {
+        await loadUsers({ force: true });
+      }
+
+      return updated;
+    },
+    [VITE_APP_BACKEND, loadUsers]
+  );
+
+  const assignGroupsToUser = useCallback(
+    async (userId, gruposArray = []) => {
+      const token = getBearerToken();
+      if (!token) throw new Error("No hay sesión activa.");
+      if (!userId) throw new Error("Falta userId.");
+
+      const url = joinUrl(
+        VITE_APP_BACKEND,
+        `/api/v1/auth/users/${encodeURIComponent(userId)}/grupos`
+      );
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ grupos: Array.isArray(gruposArray) ? gruposArray : [] }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => (u?.id === userId ? { ...u, grupos: gruposArray } : u))
+      );
+
+      return true;
+    },
+    [VITE_APP_BACKEND]
+  );
+
+
+  const value = {
+    // stats
+    stats: stats || {
+      total_rfcs: 0,
+      limite_rfcs: 0,
+      alertas: 0,
+      porcentaje_uso: 0,
+      fecha_ultima_conciliacion: null,
+    },
+    statsLoading,
+    statsError,
+    loadStats,
+
+    // alertas
+    alertasByPage,
+    alertasLoading,
+    alertasError,
+    loadAlertas,
+
+    // conciliaciones
+    conciliacionesByPage,
+    conciliacionesLoading,
+    conciliacionesError,
+    loadConciliaciones,
+
+    // rfcs
+   rfcsByPage: rfcsByKey,
+    rfcsLoading,
+    rfcsError,
+    loadRfcs,
+
+    // proveedores
+    deleteProveedorGlobal,
+    addProveedoresGlobal,
+
+    // grupos
+    grupos,
+    gruposLoading,
+    gruposError,
+    loadGrupos,
+    createGrupo,
+    assignGrupoToRfc,
+
+    // tenant me
+    tenantMe,
+    tenantMeLoading,
+    tenantMeError,
+    loadTenantMe,
+    updateTenantMe,
+
+    // me (usuario)
+    me,
+    meLoading,
+    meError,
+    loadMe,
+    updateMe,
+
+    // ✅ planes (nuevo)
+    plans,
+    plansLoading,
+    plansError,
+    plansLoaded,
+    loadPlans,
+
+    myPlan,
+    myPlanLoading,
+    myPlanError,
+    myPlanLoaded,
+    loadMyPlan,
+
+    users,
+    usersLoading,
+    usersError,
+    usersLoaded,
+    loadUsers,
+    createUser,
+    updateUser,
+    assignGroupsToUser,
+
+    faqs,
+    faqsLoading,
+    faqsError,
+    faqsLoaded,
+    loadFaqs,
+
+  };
+
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+}
+
+
+*************HERO.JSX***********
+// src/components/Hero.jsx
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import {
+  Eye,
+  EyeOff,
+  Building2,
+  UserRound,
+  BadgeCheck,
+  ShieldCheck,
+} from "lucide-react";
+import { useAuth } from "../dashboard/context/AuthContext";
+import config from "../dashboard/utils/config";
+import Loader from "../../src/dashboard/components/Loader"
+
+const { VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO, VITE_SEND_FORGOT_PASSWORD } =
+  config;
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
+const MIN_PASSWORD_LENGTH = 10;
+
+const PLAN_ID_MAP = {
+  starter: 2,
+  pro: 3,
+  enterprise: 4,
+  basic: 1,
+};
+
+const DEFAULT_PLAN_ID = 5;
+
+function isStrongPassword(password = "") {
+  if (!password || password.length < MIN_PASSWORD_LENGTH) return false;
+  if (!/[A-Z]/.test(password)) return false;
+  if (!/[a-z]/.test(password)) return false;
+  if (!/\d/.test(password)) return false;
+  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) return false;
+  return true;
+}
+
+function passwordRules(pw = "") {
+  return {
+    len: pw.length >= MIN_PASSWORD_LENGTH,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    number: /\d/.test(pw),
+    special: /[!@#$%^&*(),.?":{}|<>]/.test(pw),
+  };
+}
+
+function getFriendlyErrorMessage(error) {
+  if (!error) return "Ocurrió un error inesperado.";
+  const raw =
+    typeof error === "string"
+      ? error
+      : error.message || "Ocurrió un error inesperado.";
+
+  let msg = raw;
+  const jsonMatch = raw.match(/\{.*\}$/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (typeof parsed === "string") msg = parsed;
+      else if (parsed.detail) msg = parsed.detail;
+      else if (parsed.message) msg = parsed.message;
+    } catch {}
+  }
+  return msg.replace(/^Error:\s*/i, "").trim();
+}
+
+/** ✅ Circulitos verdes premium */
+function RuleDot({ ok, label }) {
+  return (
+    <div className="ax-pw-rule">
+      <span className={"ax-pw-dot " + (ok ? "is-ok" : "")} />
+      <span className={"ax-pw-text " + (ok ? "is-ok" : "")}>{label}</span>
+    </div>
+  );
+}
+
+/** ✅ RFC helpers */
+function normalizeRfc(rfc = "") {
+  return (rfc || "").toUpperCase().replace(/\s+/g, "").trim();
+}
+
+function rfcRules(tipoPersona, rfcRaw) {
+  const rfc = normalizeRfc(rfcRaw);
+  const isMoral = tipoPersona === "moral";
+  const isFisica = tipoPersona === "fisica";
+
+  const lenOk = isMoral
+    ? rfc.length === 12
+    : isFisica
+    ? rfc.length === 13
+    : false;
+
+  const moralPattern = /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/;
+  const fisicaPattern = /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/;
+
+  const patternOk = isMoral
+    ? moralPattern.test(rfc)
+    : isFisica
+    ? fisicaPattern.test(rfc)
+    : false;
+
+  const datePartOk = (() => {
+    if (!lenOk) return false;
+    const yymmdd = isMoral ? rfc.slice(3, 9) : rfc.slice(4, 10);
+    if (!/^\d{6}$/.test(yymmdd)) return false;
+    const mm = parseInt(yymmdd.slice(2, 4), 10);
+    const dd = parseInt(yymmdd.slice(4, 6), 10);
+    if (!(mm >= 1 && mm <= 12)) return false;
+    if (!(dd >= 1 && dd <= 31)) return false;
+    return true;
+  })();
+
+  const ok = !!tipoPersona && lenOk && patternOk && datePartOk;
+  return { normalized: rfc, lenOk, patternOk, datePartOk, ok };
+}
+
+const PLAN_LABEL_BY_ID = {
+  1: "basic",
+  2: "starter",
+  3: "pro",
+  4: "enterprise",
+  5: "trial",
+};
+
+
+export default function Hero() {
+  const {
+    login,
+    isAuthenticated,
+    loading: loginLoading,
+    accessToken,
+  } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [isRedirectionActive, setIsRedirectionActive] = useState(false);
+ 
+  const [mode, setMode] = useState("login"); // "login" | "register"
+  const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
+  
+  
+
+  // --- Login state ---
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  // --- Registro: usuario ---
+  const [regNombre, setRegNombre] = useState("");
+  const [regApellidos, setRegApellidos] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regTelefono, setRegTelefono] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regPassword2, setRegPassword2] = useState("");
+
+  // --- Registro: persona/empresa ---
+  const [tipoPersona, setTipoPersona] = useState(""); // "moral" | "fisica"
+  const [tenantRfc, setTenantRfc] = useState("");
+  const [tenantNombreComercial, setTenantNombreComercial] = useState("");
+  const [tenantRazonSocial, setTenantRazonSocial] = useState("");
+
+  // UI
+  const [showPass, setShowPass] = useState(false);
+  const [err, setErr] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [registerLoading, setRegisterLoading] = useState(false);
+  // Login Loading Local (para no depender del loading global lento)
+  const [localLoginLoading, setLocalLoginLoading] = useState(false);
+
+  // Forgot-password modal
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState("");
+  const [forgotErr, setForgotErr] = useState("");
+
+
+
+
+
+ 
+
+
+  // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
+  const handleMainAction = () => {
+    if (isAuthenticated) {
+      // Si está autenticado -> Dashboard
+      navigate("/app");
+    } else {
+      // Si NO está autenticado -> Vista del PDF
+      // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
+      navigate("/doc/demo");
+    }
+  };
+
+  //if (isAuthenticated) return <Navigate to="/app" replace />;
+
+ 
+  useEffect(() => {
+    if (!err) return;
+    const t = setTimeout(() => setErr(""), 4000);
+    return () => clearTimeout(t);
+  }, [err]);
+
+
+
+ useEffect(() => {
+  const params = new URLSearchParams(location.search);
+  const m = params.get("mode");
+
+  if (m === "register") {
+    setMode("register");
+    setRegisterStep(1);
+  } else if (m === "login") {
+    setMode("login");
+    setRegisterStep(1);
+  }
+}, [location.search]);
+
+
+  /* ========= Step 1: reglas password con dots ========= */
+  const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
+  const pwMatch =
+    regPassword.trim().length > 0 &&
+    regPassword2.trim().length > 0 &&
+    regPassword === regPassword2;
+
+  /* =============== LOGIN =============== */
+ const onLoginSubmit = async (e) => {
+  e.preventDefault();
+  setErr("");
+  setSuccessMsg("");
+  setLocalLoginLoading(true);
+
+  try {
+    setIsRedirectionActive(true);
+
+    const loginPromise = login({ email, password });
+    loginPromise.catch((error) => {
+      setIsRedirectionActive(false);
+      setLocalLoginLoading(false);
+      setErr(getFriendlyErrorMessage(error));
+    });
+  } catch (error) {
+    setIsRedirectionActive(false);
+    setLocalLoginLoading(false);
+    setErr(getFriendlyErrorMessage(error));
+  }
+};
+
+
+  /* =============== REGISTRO: STEP 1 -> STEP 2 =============== */
+  const handleNextRegisterStep = (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    const passwordsMatch =
+      regPassword && regPassword2 && regPassword === regPassword2;
+    const strong = isStrongPassword(regPassword);
+
+    if (!regNombre || !regApellidos || !regEmail || !regTelefono) {
+      setErr("Por favor completa todos los datos de tu cuenta.");
+      return;
+    }
+
+    if (!passwordsMatch) {
+      setErr("Las contraseñas no coinciden.");
+      return;
+    }
+
+    if (!strong) {
+      setErr(
+        `Tu contraseña no cumple los requisitos mínimos (longitud ${MIN_PASSWORD_LENGTH}, mayúscula, minúscula, número y carácter especial).`
+      );
+      return;
+    }
+
+    setRegisterStep(2);
+  };
+
+  /* =============== REGISTRO: STEP 2 -> STEP 3 =============== */
+  const handleNextPersonaStep = (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    if (!tipoPersona) {
+      setErr("Selecciona si eres Persona Física o Persona Moral.");
+      return;
+    }
+
+    if (tipoPersona === "fisica") {
+      setTenantRazonSocial("");
+    }
+    const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+      (regEmail || "").trim()
+    );
+    if (!emailOk) {
+      setErr("Ingresa un correo válido (ej: usuario@dominio.com).");
+      return;
+    }
+
+    setRegisterStep(3);
+  };
+
+  /* =============== REGISTRO FINAL (STEP 3) =============== */
+  const rfcCheck = useMemo(
+    () => rfcRules(tipoPersona, tenantRfc),
+    [tipoPersona, tenantRfc]
+  );
+
+  const onRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    if (!tipoPersona) {
+      setErr("Selecciona tipo de persona.");
+      return;
+    }
+
+    if (!tenantRfc) {
+      setErr("El RFC es obligatorio.");
+      return;
+    }
+
+    if (!rfcCheck.ok) {
+      setErr(
+        tipoPersona === "moral"
+          ? "RFC inválido: Persona Moral debe ser de 12 caracteres y formato correcto."
+          : "RFC inválido: Persona Física debe ser de 13 caracteres y formato correcto."
+      );
+      return;
+    }
+
+    if (tipoPersona === "moral" && !tenantRazonSocial) {
+      setErr("La razón social es obligatoria para Persona Moral.");
+      return;
+    }
+
+    try {
+      setRegisterLoading(true);
+      
+
+      const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
+      const fullName = `${regNombre} ${regApellidos}`.trim();
+
+      
+      const registerBody = {
+        nombre: regNombre,
+        apellidos: regApellidos,
+        email: regEmail,
+        password: regPassword,
+        telefono: regTelefono,
+
+        tipo_persona: tipoPersona,
+        rfc: rfcCheck.normalized,
+        razon_social: tipoPersona === "moral" ? tenantRazonSocial : fullName,
+        nombre_comercial:
+          tipoPersona === "moral"
+            ? tenantNombreComercial || tenantRazonSocial
+            : tenantNombreComercial || fullName,
+
+        // plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
+      };
+
+      const regRes = await fetch(registerUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registerBody),
+      });
+
+      if (!regRes.ok) {
+        const txt = await regRes.text().catch(() => "");
+        throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
+      }
+
+      // ✅ 1) login y guardamos response (trae access_token)
+      const loginRes = await login({ email: regEmail, password: regPassword });
+
+      setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
+
+
+      // ✅ 3) si no hay plan, entra normal al dashboard
+      navigate("/app/plan", { replace: true });
+
+      setRegPassword("");
+      setRegPassword2("");
+    } catch (error) {
+      console.error(error);
+      setErr(getFriendlyErrorMessage(error));
+    } finally {
+      setRegisterLoading(false);
+    }
+  };
+
+  /* =============== FORGOT PASSWORD =============== */
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    if (!forgotEmail || forgotSending) return;
+
+    try {
+      setForgotSending(true);
+      setForgotErr("");
+      setForgotMsg("");
+
+      const url = joinUrl(VITE_APP_BACKEND, VITE_SEND_FORGOT_PASSWORD);
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(
+          txt || `No se pudo enviar el correo (HTTP ${res.status})`
+        );
+      }
+
+      setForgotMsg(
+        "Si el correo existe en Cumplia, te enviaremos un enlace para restablecer tu contraseña."
+      );
+    } catch (err2) {
+      setForgotErr(err2.message || "Error al enviar el correo.");
+    } finally {
+      setForgotSending(false);
+    }
+  }
+
+  /* ========= Cálculos UI ========= */
+  const isPasswordSecure = isStrongPassword(regPassword);
+  const passwordsDontMatch =
+    regPassword && regPassword2 && regPassword !== regPassword2;
+  const hasUserData = regNombre && regApellidos && regEmail && regTelefono;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+    (regEmail || "").trim()
+  );
+
+  const canGoNext =
+    hasUserData &&
+    regPassword &&
+    regPassword2 &&
+    regPassword === regPassword2 &&
+    isPasswordSecure &&
+    !registerLoading &&
+    emailOk;
+
+    useEffect(() => {
+    if (isAuthenticated && isRedirectionActive) {
+      navigate("/app", { replace: true });
+    }
+  }, [isAuthenticated, isRedirectionActive, navigate]);
+
+  /* =============== UI: LOGIN FORM =============== */
+  const renderLoginForm = () => (
+    <form onSubmit={onLoginSubmit}>
+      <p className="login-subtitle">Inicia sesión para continuar</p>
+
+      <label>Correo electrónico</label>
+      <input
+        type="email"
+        placeholder="tu@empresa.com"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+
+      <label>Contraseña</label>
+      <div className="password-wrapper">
+        <input
+          type={showPass ? "text" : "password"}
+          placeholder="••••••••"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <span className="toggle-eye" onClick={() => setShowPass((v) => !v)}>
+          {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+        </span>
+      </div>
+
+      <div className="row">
+        <label className="checkbox">
+          <input type="checkbox" /> Recordarme
+        </label>
+
+        <button
+          type="button"
+          className="small"
+          style={{
+            color: "#6b7280",
+            textDecoration: "underline",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setShowForgotModal(true);
+            setForgotErr("");
+            setForgotMsg("");
+            setForgotEmail(email || "");
+          }}
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+      </div>
+
+      <button className="btn block dark" disabled={loginLoading}>
+        {loginLoading ? "Ingresando..." : "Iniciar sesión"}
+      </button>
+
+      <p className="small center" style={{ marginTop: "15px" }}>
+        ¿Nuevo en Cumplia?{" "}
+        <button
+          type="button"
+          className="ax-link"
+          style={{
+            border: "none",
+            background: "transparent",
+            padding: 0,
+            color: "#7fbf3a",
+            textDecoration: "underline",
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setMode("register");
+            setRegisterStep(1);
+            setErr("");
+            setSuccessMsg("");
+          }}
+        >
+          Crear cuenta
+        </button>
+      </p>
+    </form>
+  );
+
+  /* =============== UI: REGISTRO FORM (3 PASOS) =============== */
+  const renderRegisterForm = () => (
+    <form
+      onSubmit={
+        registerStep === 1
+          ? handleNextRegisterStep
+          : registerStep === 2
+          ? handleNextPersonaStep
+          : onRegisterSubmit
+      }
+    >
+      
+      <p className="login-subtitle">
+        {registerStep === 1
+          ? "Crea tu cuenta"
+          : registerStep === 2
+          ? "Selecciona tu tipo de persona"
+          : "Configura tus datos fiscales"}
+      </p>
+
+      {/* Stepper suave */}
+      <div className="register-steps">
+        <div
+          className={`step ${registerStep === 1 ? "is-active" : ""} ${
+            registerStep > 1 ? "is-done" : ""
+          }`}
+        >
+          <div className="step-circle">1</div>
+          <div className="step-label">Cuenta</div>
+        </div>
+        <div
+          className={`step ${registerStep === 2 ? "is-active" : ""} ${
+            registerStep > 2 ? "is-done" : ""
+          }`}
+        >
+          <div className="step-circle">2</div>
+          <div className="step-label">Persona</div>
+        </div>
+        <div className={`step ${registerStep === 3 ? "is-active" : ""}`}>
+          <div className="step-circle">3</div>
+          <div className="step-label">Datos</div>
+        </div>
+      </div>
+
+      {/* STEP 1 */}
+      {registerStep === 1 && (
+        <>
+          <label>Nombre</label>
+          <input
+            type="text"
+            placeholder="Juan"
+            required
+            value={regNombre}
+            onChange={(e) => setRegNombre(e.target.value)}
+          />
+
+          <label>Apellidos</label>
+          <input
+            type="text"
+            placeholder="Pérez López"
+            required
+            value={regApellidos}
+            onChange={(e) => setRegApellidos(e.target.value)}
+          />
+
+          <label>Teléfono</label>
+          <input
+            type="tel"
+            placeholder="+52 55 5123 4567"
+            required
+            value={regTelefono}
+            onChange={(e) => setRegTelefono(e.target.value)}
+          />
+
+          <label>Correo electrónico</label>
+          <input
+            type="email"
+            placeholder="usuario@ejemplo.com"
+            required
+            value={regEmail}
+            onChange={(e) => setRegEmail(e.target.value)}
+          />
+
+          {/* CONTRASEÑA */}
+          <label>Contraseña</label>
+          <div className="password-wrapper">
+            <input
+              type={showPass ? "text" : "password"}
+              placeholder="••••••••"
+              required
+              value={regPassword}
+              onChange={(e) => setRegPassword(e.target.value)}
+              style={{
+                borderColor:
+                  regPassword.length > 0 && !isPasswordSecure
+                    ? "#ef4444"
+                    : undefined,
+              }}
+            />
+            <span className="toggle-eye" onClick={() => setShowPass((v) => !v)}>
+              {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+            </span>
+          </div>
+
+          <label>Repetir contraseña</label>
+          <input
+            type={showPass ? "text" : "password"}
+            placeholder="••••••••"
+            required
+            value={regPassword2}
+            onChange={(e) => setRegPassword2(e.target.value)}
+            style={{
+              borderColor:
+                passwordsDontMatch && regPassword2.length > 0
+                  ? "#ef4444"
+                  : undefined,
+            }}
+          />
+
+          {/* ✅ Caja premium con dots */}
+          <div className="ax-pw-box">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <ShieldCheck size={16} />
+              </span>
+              Requisitos de contraseña
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={pwRules.len}
+                label={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+              />
+              <RuleDot ok={pwRules.upper} label="Una mayúscula" />
+              <RuleDot ok={pwRules.lower} label="Una minúscula" />
+              <RuleDot ok={pwRules.number} label="Un número" />
+              <RuleDot ok={pwRules.special} label="Un carácter especial" />
+              <RuleDot ok={pwMatch} label="Coinciden" />
+            </div>
+          </div>
+
+          <button
+            style={{
+              marginTop: "15px",
+              background: canGoNext ? "var(--dark)" : "#9ca3af",
+              cursor: canGoNext ? "pointer" : "not-allowed",
+            }}
+            className="btn block dark"
+            type="submit"
+            disabled={!canGoNext}
+          >
+            {registerLoading ? "Validando..." : "Continuar"}
+          </button>
+        </>
+      )}
+
+      {/* STEP 2: SELECTOR PREMIUM (CLARITO) */}
+      {registerStep === 2 && (
+        <>
+          <div className="ax-persona-head">
+            <div className="ax-persona-title">Tipo de persona</div>
+            <div className="ax-persona-sub">
+              Elige una opción para configurar tus datos fiscales.
+            </div>
+          </div>
+
+          <div className="ax-persona-grid ax-persona-grid--light">
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "moral" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("moral")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--moral">
+                  <Building2 size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "moral" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
+
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">Moral</div>
+
+              <div className="ax-persona-rules">
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Empresa / organización"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="RFC 12 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Razón social obligatoria"
+                />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "fisica" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("fisica")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--fisica">
+                  <UserRound size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "fisica" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
+
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">
+                Física
+              </div>
+
+              <div className="ax-persona-rules">
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Cuenta personal"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="RFC 13 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Nombre fiscal automático"
+                />
+              </div>
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1, background: "#f3f4f6", color: "#111827" }}
+              onClick={() => setRegisterStep(1)}
+              disabled={registerLoading}
+            >
+              ← Atrás
+            </button>
+
+            <button
+              className="btn dark"
+              style={{ flex: 1 }}
+              type="submit"
+              disabled={!tipoPersona || registerLoading}
+            >
+              Continuar
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* STEP 3 */}
+      {registerStep === 3 && (
+        <>
+          {/* ✅ Arriba: tipo de persona elegido */}
+          <div className="ax-step3-pill">
+            <span className="ax-step3-pill-ic">
+              {tipoPersona === "moral" ? (
+                <Building2 size={16} />
+              ) : (
+                <UserRound size={16} />
+              )}
+            </span>
+            {tipoPersona === "moral" ? "Persona Moral" : "Persona Física"}
+          </div>
+
+          <label>RFC</label>
+          <input
+            type="text"
+            placeholder={
+              tipoPersona === "moral" ? "EMP800101XXX" : "GARC900101ABC"
+            }
+            required
+            value={tenantRfc}
+            onChange={(e) => setTenantRfc(normalizeRfc(e.target.value))}
+            style={{
+              borderColor:
+                tenantRfc.length > 0 && !rfcCheck.ok ? "#ef4444" : undefined,
+            }}
+          />
+
+          {/* ✅ Caja RFC CLARA / HOMOGÉNEA */}
+          <div className="ax-pw-box ax-rfc-box--light">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <BadgeCheck size={16} />
+              </span>
+              Validación RFC
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={rfcCheck.lenOk}
+                label={
+                  tipoPersona === "moral"
+                    ? "12 caracteres (Moral)"
+                    : "13 caracteres (Física)"
+                }
+              />
+              <RuleDot ok={rfcCheck.patternOk} label="Formato correcto" />
+              <RuleDot ok={rfcCheck.datePartOk} label="Fecha válida (YYMMDD)" />
+            </div>
+          </div>
+
+          {tipoPersona === "moral" ? (
+            <>
+              <label>Razón social</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo S.A. de C.V."
+                required
+                value={tenantRazonSocial}
+                onChange={(e) => setTenantRazonSocial(e.target.value)}
+              />
+
+              <label>Nombre comercial (opcional)</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          ) : (
+            <>
+              <div className="ax-fiscal-hint">
+                <strong>Nombre fiscal:</strong>{" "}
+                {(regNombre + " " + regApellidos).trim() || "—"} <br />
+                <span>(Se toma automáticamente de tu cuenta)</span>
+              </div>
+
+              <label style={{ marginTop: 12 }}>
+                Nombre comercial (opcional)
+              </label>
+              <input
+                type="text"
+                placeholder="Tu marca / alias (opcional)"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          )}
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1, background: "#f3f4f6", color: "#111827" }}
+              onClick={() => setRegisterStep(2)}
+              disabled={registerLoading}
+            >
+              ← Atrás
+            </button>
+            <button
+              className="btn dark"
+              style={{ flex: 1 }}
+              type="submit"
+              disabled={
+                registerLoading ||
+                !rfcCheck.ok ||
+                (tipoPersona === "moral" && !tenantRazonSocial)
+              }
+            >
+              {registerLoading ? "Creando cuenta..." : "Crear cuenta"}
+            </button>
+          </div>
+        </>
+      )}
+
+      <p className="small center" style={{ marginTop: "15px" }}>
+        ¿Ya tienes cuenta?{" "}
+        <button
+          type="button"
+          className="ax-link"
+          style={{
+            border: "none",
+            background: "transparent",
+            padding: 0,
+            color: "#7fbf3a",
+            textDecoration: "underline",
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setMode("login");
+            setRegisterStep(1);
+            setErr("");
+            setSuccessMsg("");
+            navigate({ pathname: location.pathname, search: "" }, { replace: true });
+          }}
+        >
+          Inicia sesión
+        </button>
+      </p>
+
+      {/* ✅ Estilos premium homogéneos */}
+      <style>{`
+        /* ========== Dots + boxes (homogéneo) ========== */
+        .ax-pw-box{
+          margin-top:12px;
+          border:1px solid rgba(34,197,94,.28);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          border-radius:16px;
+          padding:12px;
+        }
+        .ax-pw-title{
+          display:flex;
+          align-items:center;
+          gap:8px;
+          font-weight:900;
+          font-size:13px;
+          margin-bottom:8px;
+          color:#111827;
+        }
+        .ax-pw-title-ic{
+          width:26px; height:26px;
+          border-radius:10px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.25);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+        .ax-pw-rules{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap:8px 12px;
+        }
+        .ax-pw-rule{ display:flex; align-items:center; gap:10px; }
+        .ax-pw-dot{
+          width:12px; height:12px; border-radius:999px;
+          background:#e5e7eb;
+          box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
+          transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+        }
+        .ax-pw-dot.is-ok{
+          background: #22c55e;
+          box-shadow: 0 10px 24px rgba(34,197,94,.22);
+          transform: scale(1.08);
+        }
+        .ax-pw-text{
+          font-size:12px;
+          color:#6b7280;
+          transition: color .18s ease;
+          font-weight:650;
+        }
+        .ax-pw-text.is-ok{
+          color:#14532d;
+          font-weight:900;
+        }
+        @media (max-width:520px){
+          .ax-pw-rules{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 2 (cards claras) ========== */
+        .ax-persona-head{ margin: 8px 0 10px; }
+        .ax-persona-title{
+          font-weight: 950;
+          color: #111827; /* 👈 más oscuro */
+          font-size: 1rem;
+        }
+        .ax-persona-sub{
+          font-size: .85rem;
+          color: #6b7280;
+          margin-top: 2px;
+        }
+        .ax-persona-grid{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+          margin-top: 10px;
+        }
+        .ax-persona-card--light{
+          text-align:left;
+          border: 1px solid rgba(17,24,39,.10);
+          background: #ffffff;
+          border-radius: 18px;
+          padding: 14px;
+          cursor:pointer;
+          color: #111827;
+          position:relative;
+          overflow:hidden;
+          box-shadow: 0 18px 40px rgba(17,24,39,.06);
+          transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+        .ax-persona-card--light:hover{
+          transform: translateY(-2px);
+          border-color: rgba(34,197,94,.35);
+          box-shadow: 0 22px 54px rgba(34,197,94,.10);
+        }
+        .ax-persona-card--light.is-selected{
+          border-color: rgba(34,197,94,.65);
+          box-shadow: 0 26px 70px rgba(34,197,94,.14);
+        }
+        .ax-persona-card--light::before{
+          content:"";
+          position:absolute;
+          right:-120px;
+          top:-120px;
+          width: 260px;
+          height: 260px;
+          border-radius: 999px;
+          background: radial-gradient(circle at 30% 30%, rgba(34,197,94,.18), rgba(34,197,94,0));
+          pointer-events:none;
+        }
+
+        .ax-persona-top{
+          display:flex;
+          align-items:flex-start;
+          justify-content:space-between;
+          margin-bottom: 10px;
+        }
+        .ax-persona-ic--light{
+          width: 42px;
+          height: 42px;
+          border-radius: 14px;
+          display:grid;
+          place-items:center;
+          border: 1px solid rgba(17,24,39,.10);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#14532d;
+        }
+        .ax-persona-ic--fisica{
+          background: linear-gradient(180deg, rgba(59,130,246,.10), rgba(255,255,255,.92));
+          color:#1e3a8a;
+        }
+        .ax-persona-badge--light{
+          color: rgba(34,197,94,.95);
+        }
+
+        .ax-persona-kicker--dark{
+          font-size: .78rem;
+          color: #6b7280;
+          font-weight: 800;
+        }
+        .ax-persona-name--dark{
+          font-size: 1.1rem;
+          font-weight: 950;
+          margin-top: 2px;
+          color: #111827;
+        }
+
+        @media (max-width: 860px){
+          .ax-persona-grid{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 3 pill (tipo persona) ========== */
+        .ax-step3-pill{
+          display:flex;
+          align-items:center;
+          gap:10px;
+          padding:10px 12px;
+          border-radius:999px;
+          border:1px solid rgba(34,197,94,.25);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#111827;
+          font-weight:950;
+          margin: 4px 0 12px;
+        }
+        .ax-step3-pill-ic{
+          width:28px; height:28px;
+          border-radius:999px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.22);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+
+        /* Step 3: fiscal hint */
+        .ax-fiscal-hint{
+          margin-top:10px;
+          border-radius:12px;
+          padding:10px 12px;
+          background: rgba(34,197,94,.08);
+          border:1px solid rgba(34,197,94,.22);
+          color:#111827;
+          font-size:.85rem;
+        }
+        .ax-fiscal-hint span{ color:#6b7280; }
+
+        /* Ajuste específico: la caja RFC usa mismo look */
+        .ax-rfc-box--light{
+          border-color: rgba(34,197,94,.28);
+        }
+          
+      `}</style>
+    </form>
+  );
+
+  const scrollToPlans = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("planes");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+
+  return (
+    <section
+      className="hero"
+      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
+      style={
+        isAuthenticated
+          ? {
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              marginTop: "0",
+              marginBottom: "0",
+              alignItems: "center",
+              textAlign: "center",
+              minHeight: "60vh", // Asegura que tenga buena altura vertical
+            }
+          : {}
+      }
+    >
+      <div
+        className="hero-copy"
+        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
+        style={
+          isAuthenticated
+            ? {
+                width: "100%", // Rompe la restricción de ancho del CSS
+                maxWidth: "900px", // Un ancho máximo cómodo para leer
+                margin: "0 auto",
+                marginTop: "0",
+                marginBottom: "0",
+                textAlign: "center",
+                padding: "0 20px", // Un poco de aire a los lados
+                flex: "none", // Evita que flexbox lo encoja
+              }
+            : {}
+        }
+      >
+        <h1>
+          Cumple con el SAT <span className="highlight">sin exponer</span> tus
+          datos
+        </h1>
+        <p>
+          Alertas tempranas antes de que salgan las listas. Conciliación
+          automática con cada versión del SAT y tokenización por tenant.
+        </p>
+
+        <div
+          className="hero-cta"
+          // 🟢 CAMBIO CLAVE 3: Centramos los botones
+          style={
+            isAuthenticated
+              ? { justifyContent: "center", margin: "2rem auto" }
+              : {}
+          }
+        >
+          <button
+            className="btn demo-btn"
+            style={{
+              background: "#a6d37a",
+              color: "white",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontFamily: "inherit",
+            }}
+            onClick={handleMainAction}
+          >
+            {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
+          </button>
+
+          <a
+            className="btn explor-plans"
+            href="#planes"
+            onClick={scrollToPlans}
+            style={{ cursor: "pointer" }}
+          >
+            Explorar planes
+          </a>
+        </div>
+
+        <p className="muted small">
+          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario ·
+          Validado por expertos.
+        </p>
+      </div>
+
+      {!isAuthenticated && (
+        <aside className="login-card">
+          {err && (
+            <div
+              className="ax-login-error"
+              style={{
+                marginBottom: 8,
+                color: "white",
+                background: "red",
+                padding: "10px",
+                borderRadius: "8px",
+                fontSize: "0.9rem",
+              }}
+            >
+              {err}
+            </div>
+          )}
+          {successMsg && (
+            <div
+              className="ax-login-success"
+              style={{
+                marginBottom: 8,
+                background: "#ecfdf3",
+                border: "1px solid #bbf7d0",
+                padding: "0.5rem 0.75rem",
+                borderRadius: "0.5rem",
+                fontSize: "0.85rem",
+              }}
+            >
+              {successMsg}
+            </div>
+          )}
+
+          {mode === "login" ? renderLoginForm() : renderRegisterForm()}
+        </aside>
+      )}
+
+      
+
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
+        <div className="fpd-backdrop">
+          <style>{`
+            .fpd-backdrop{
+              position:fixed;
+              inset:0;
+              background:rgba(15,23,42,.76);
+              backdrop-filter:blur(10px);
+              display:flex;
+              align-items:center;
+              justify-content:center;
+              z-index:2000;
+            }
+            .fpd-modal{
+              width:100%;
+              max-width:420px;
+              background:rgba(15,23,42,.98);
+              border-radius:1.25rem;
+              border:1px solid rgba(148,163,184,.6);
+              box-shadow:0 24px 70px rgba(15,23,42,.95);
+              padding:1.6rem 1.6rem 1.5rem;
+              color:#e5e7eb;
+            }
+            .fpd-header{
+              display:flex;
+              justify-content:space-between;
+              align-items:flex-start;
+              gap:.5rem;
+              margin-bottom:.9rem;
+            }
+            .fpd-title{ font-size:1.1rem; font-weight:600; }
+            .fpd-sub{ font-size:.82rem; color:#9ca3af; }
+            .fpd-close{
+              border:none;
+              background:transparent;
+              color:#9ca3af;
+              cursor:pointer;
+              font-size:1.1rem;
+              border-radius:999px;
+              width:26px; height:26px;
+              display:flex; align-items:center; justify-content:center;
+            }
+            .fpd-close:hover{ background:rgba(148,163,184,.18); color:#e5e7eb; }
+            .fpd-label{ font-size:.8rem; margin-bottom:.18rem; display:block; }
+            .fpd-input{
+              width:100%;
+              border-radius:.8rem;
+              border:1px solid rgba(148,163,184,.6);
+              background:rgba(15,23,42,.9);
+              padding:.5rem .75rem;
+              font-size:.9rem;
+              color:#e5e7eb;
+              outline:none;
+            }
+            .fpd-input:focus{
+              border-color:#a3e635;
+              box-shadow:0 0 0 1px rgba(190,242,100,.4);
+            }
+            .fpd-btn{
+              margin-top:1rem;
+              width:100%;
+              border-radius:.9rem;
+              border:none;
+              padding:.6rem .9rem;
+              font-size:.9rem;
+              font-weight:600;
+              cursor:pointer;
+              background:linear-gradient(135deg,#a3e635,#4ade80);
+              color:#022c22;
+            }
+            .fpd-btn:disabled{
+              cursor:not-allowed;
+              filter:grayscale(.3) brightness(.85);
+              box-shadow:none;
+            }
+            .fpd-msg{ margin-top:.5rem; font-size:.78rem; color:#9ca3af; }
+            .fpd-msg--err{ color:#fecaca; }
+          `}</style>
+
+          <div className="fpd-modal">
+            <div className="fpd-header">
+              <div>
+                <div className="fpd-title">Recuperar contraseña</div>
+                <div className="fpd-sub">
+                  Ingresa el correo con el que te registraste. Te enviaremos un
+                  enlace seguro para restablecer tu contraseña.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="fpd-close"
+                onClick={() => setShowForgotModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleForgotSubmit}>
+              <label className="fpd-label">Correo electrónico</label>
+              <input
+                type="email"
+                className="fpd-input"
+                placeholder="tu@empresa.com"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                required
+              />
+
+              <button
+                type="submit"
+                className="fpd-btn"
+                disabled={!forgotEmail || forgotSending}
+              >
+                {forgotSending
+                  ? "Enviando enlace…"
+                  : "Enviar enlace de recuperación"}
+              </button>
+
+              {forgotMsg && <div className="fpd-msg">{forgotMsg}</div>}
+              {forgotErr && (
+                <div className="fpd-msg fpd-msg--err">{forgotErr}</div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+***********HERO.JSX********
+// src/components/Hero.jsx
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import {
+  Eye,
+  EyeOff,
+  Building2,
+  UserRound,
+  BadgeCheck,
+  ShieldCheck,
+} from "lucide-react";
+import { useAuth } from "../dashboard/context/AuthContext";
+import config from "../dashboard/utils/config";
+import Loader from "../../src/dashboard/components/Loader"
+
+const { VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO, VITE_SEND_FORGOT_PASSWORD } =
+  config;
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
+
+const MIN_PASSWORD_LENGTH = 10;
+
+const PLAN_ID_MAP = {
+  starter: 2,
+  pro: 3,
+  enterprise: 4,
+  basic: 1,
+};
+
+const DEFAULT_PLAN_ID = 5;
+
+function isStrongPassword(password = "") {
+  if (!password || password.length < MIN_PASSWORD_LENGTH) return false;
+  if (!/[A-Z]/.test(password)) return false;
+  if (!/[a-z]/.test(password)) return false;
+  if (!/\d/.test(password)) return false;
+  if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) return false;
+  return true;
+}
+
+function passwordRules(pw = "") {
+  return {
+    len: pw.length >= MIN_PASSWORD_LENGTH,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    number: /\d/.test(pw),
+    special: /[!@#$%^&*(),.?":{}|<>]/.test(pw),
+  };
+}
+
+function getFriendlyErrorMessage(error) {
+  if (!error) return "Ocurrió un error inesperado.";
+  const raw =
+    typeof error === "string"
+      ? error
+      : error.message || "Ocurrió un error inesperado.";
+
+  let msg = raw;
+  const jsonMatch = raw.match(/\{.*\}$/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (typeof parsed === "string") msg = parsed;
+      else if (parsed.detail) msg = parsed.detail;
+      else if (parsed.message) msg = parsed.message;
+    } catch {}
+  }
+  return msg.replace(/^Error:\s*/i, "").trim();
+}
+
+/** ✅ Circulitos verdes premium */
+function RuleDot({ ok, label }) {
+  return (
+    <div className="ax-pw-rule">
+      <span className={"ax-pw-dot " + (ok ? "is-ok" : "")} />
+      <span className={"ax-pw-text " + (ok ? "is-ok" : "")}>{label}</span>
+    </div>
+  );
+}
+
+/** ✅ RFC helpers */
+function normalizeRfc(rfc = "") {
+  return (rfc || "").toUpperCase().replace(/\s+/g, "").trim();
+}
+
+function rfcRules(tipoPersona, rfcRaw) {
+  const rfc = normalizeRfc(rfcRaw);
+  const isMoral = tipoPersona === "moral";
+  const isFisica = tipoPersona === "fisica";
+
+  const lenOk = isMoral
+    ? rfc.length === 12
+    : isFisica
+    ? rfc.length === 13
+    : false;
+
+  const moralPattern = /^[A-Z&Ñ]{3}\d{6}[A-Z0-9]{3}$/;
+  const fisicaPattern = /^[A-Z&Ñ]{4}\d{6}[A-Z0-9]{3}$/;
+
+  const patternOk = isMoral
+    ? moralPattern.test(rfc)
+    : isFisica
+    ? fisicaPattern.test(rfc)
+    : false;
+
+  const datePartOk = (() => {
+    if (!lenOk) return false;
+    const yymmdd = isMoral ? rfc.slice(3, 9) : rfc.slice(4, 10);
+    if (!/^\d{6}$/.test(yymmdd)) return false;
+    const mm = parseInt(yymmdd.slice(2, 4), 10);
+    const dd = parseInt(yymmdd.slice(4, 6), 10);
+    if (!(mm >= 1 && mm <= 12)) return false;
+    if (!(dd >= 1 && dd <= 31)) return false;
+    return true;
+  })();
+
+  const ok = !!tipoPersona && lenOk && patternOk && datePartOk;
+  return { normalized: rfc, lenOk, patternOk, datePartOk, ok };
+}
+
+const PLAN_LABEL_BY_ID = {
+  1: "basic",
+  2: "starter",
+  3: "pro",
+  4: "enterprise",
+  5: "trial",
+};
+
+
+export default function Hero() {
+  const {
+    login,
+    isAuthenticated,
+    loading: loginLoading,
+    accessToken,
+  } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [isRedirectionActive, setIsRedirectionActive] = useState(false);
+ 
+  const [mode, setMode] = useState("login"); // "login" | "register"
+  const [registerStep, setRegisterStep] = useState(1); // 1 cuenta, 2 persona, 3 datos
+  
+  
+
+  // --- Login state ---
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  // --- Registro: usuario ---
+  const [regNombre, setRegNombre] = useState("");
+  const [regApellidos, setRegApellidos] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regTelefono, setRegTelefono] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regPassword2, setRegPassword2] = useState("");
+
+  // --- Registro: persona/empresa ---
+  const [tipoPersona, setTipoPersona] = useState(""); // "moral" | "fisica"
+  const [tenantRfc, setTenantRfc] = useState("");
+  const [tenantNombreComercial, setTenantNombreComercial] = useState("");
+  const [tenantRazonSocial, setTenantRazonSocial] = useState("");
+
+  // UI
+  const [showPass, setShowPass] = useState(false);
+  const [err, setErr] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [registerLoading, setRegisterLoading] = useState(false);
+  // Login Loading Local (para no depender del loading global lento)
+  const [localLoginLoading, setLocalLoginLoading] = useState(false);
+
+  // Forgot-password modal
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState("");
+  const [forgotErr, setForgotErr] = useState("");
+
+
+
+
+
+ 
+
+
+  // ✅ 1. NUEVA FUNCIÓN PARA MANEJAR EL CLIC DEL BOTÓN PRINCIPAL
+  const handleMainAction = () => {
+    if (isAuthenticated) {
+      // Si está autenticado -> Dashboard
+      navigate("/app");
+    } else {
+      // Si NO está autenticado -> Vista del PDF
+      // Asegúrate de crear esta ruta "/ver-demo" en tu App.jsx o router
+      navigate("/doc/demo");
+    }
+  };
+
+  //if (isAuthenticated) return <Navigate to="/app" replace />;
+
+ 
+  useEffect(() => {
+    if (!err) return;
+    const t = setTimeout(() => setErr(""), 4000);
+    return () => clearTimeout(t);
+  }, [err]);
+
+
+
+ useEffect(() => {
+  const params = new URLSearchParams(location.search);
+  const m = params.get("mode");
+
+  if (m === "register") {
+    setMode("register");
+    setRegisterStep(1);
+  } else if (m === "login") {
+    setMode("login");
+    setRegisterStep(1);
+  }
+}, [location.search]);
+
+
+  /* ========= Step 1: reglas password con dots ========= */
+  const pwRules = useMemo(() => passwordRules(regPassword), [regPassword]);
+  const pwMatch =
+    regPassword.trim().length > 0 &&
+    regPassword2.trim().length > 0 &&
+    regPassword === regPassword2;
+
+  /* =============== LOGIN =============== */
+ const onLoginSubmit = async (e) => {
+  e.preventDefault();
+  setErr("");
+  setSuccessMsg("");
+  setLocalLoginLoading(true);
+
+  try {
+    setIsRedirectionActive(true);
+
+    const loginPromise = login({ email, password });
+    loginPromise.catch((error) => {
+      setIsRedirectionActive(false);
+      setLocalLoginLoading(false);
+      setErr(getFriendlyErrorMessage(error));
+    });
+  } catch (error) {
+    setIsRedirectionActive(false);
+    setLocalLoginLoading(false);
+    setErr(getFriendlyErrorMessage(error));
+  }
+};
+
+
+  /* =============== REGISTRO: STEP 1 -> STEP 2 =============== */
+  const handleNextRegisterStep = (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    const passwordsMatch =
+      regPassword && regPassword2 && regPassword === regPassword2;
+    const strong = isStrongPassword(regPassword);
+
+    if (!regNombre || !regApellidos || !regEmail || !regTelefono) {
+      setErr("Por favor completa todos los datos de tu cuenta.");
+      return;
+    }
+
+    if (!passwordsMatch) {
+      setErr("Las contraseñas no coinciden.");
+      return;
+    }
+
+    if (!strong) {
+      setErr(
+        `Tu contraseña no cumple los requisitos mínimos (longitud ${MIN_PASSWORD_LENGTH}, mayúscula, minúscula, número y carácter especial).`
+      );
+      return;
+    }
+
+    setRegisterStep(2);
+  };
+
+  /* =============== REGISTRO: STEP 2 -> STEP 3 =============== */
+  const handleNextPersonaStep = (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    if (!tipoPersona) {
+      setErr("Selecciona si eres Persona Física o Persona Moral.");
+      return;
+    }
+
+    if (tipoPersona === "fisica") {
+      setTenantRazonSocial("");
+    }
+    const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+      (regEmail || "").trim()
+    );
+    if (!emailOk) {
+      setErr("Ingresa un correo válido (ej: usuario@dominio.com).");
+      return;
+    }
+
+    setRegisterStep(3);
+  };
+
+  /* =============== REGISTRO FINAL (STEP 3) =============== */
+  const rfcCheck = useMemo(
+    () => rfcRules(tipoPersona, tenantRfc),
+    [tipoPersona, tenantRfc]
+  );
+
+  const onRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setErr("");
+    setSuccessMsg("");
+
+    if (!tipoPersona) {
+      setErr("Selecciona tipo de persona.");
+      return;
+    }
+
+    if (!tenantRfc) {
+      setErr("El RFC es obligatorio.");
+      return;
+    }
+
+    if (!rfcCheck.ok) {
+      setErr(
+        tipoPersona === "moral"
+          ? "RFC inválido: Persona Moral debe ser de 12 caracteres y formato correcto."
+          : "RFC inválido: Persona Física debe ser de 13 caracteres y formato correcto."
+      );
+      return;
+    }
+
+    if (tipoPersona === "moral" && !tenantRazonSocial) {
+      setErr("La razón social es obligatoria para Persona Moral.");
+      return;
+    }
+
+    try {
+      setRegisterLoading(true);
+      
+
+      const registerUrl = joinUrl(VITE_APP_BACKEND, VITE_REGISTRAR_USUARIO);
+      const fullName = `${regNombre} ${regApellidos}`.trim();
+
+      
+      const registerBody = {
+        nombre: regNombre,
+        apellidos: regApellidos,
+        email: regEmail,
+        password: regPassword,
+        telefono: regTelefono,
+
+        tipo_persona: tipoPersona,
+        rfc: rfcCheck.normalized,
+        razon_social: tipoPersona === "moral" ? tenantRazonSocial : fullName,
+        nombre_comercial:
+          tipoPersona === "moral"
+            ? tenantNombreComercial || tenantRazonSocial
+            : tenantNombreComercial || fullName,
+
+        // plan_id: planIdToSend, // ✅ antes: DEFAULT_PLAN_ID
+      };
+
+      const regRes = await fetch(registerUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registerBody),
+      });
+
+      if (!regRes.ok) {
+        const txt = await regRes.text().catch(() => "");
+        throw new Error(txt || `Error al registrar (HTTP ${regRes.status})`);
+      }
+
+      // ✅ 1) login y guardamos response (trae access_token)
+      const loginRes = await login({ email: regEmail, password: regPassword });
+
+      setSuccessMsg("Cuenta creada. Redirigiendo a pago…");
+
+
+      // ✅ 3) si no hay plan, entra normal al dashboard
+      navigate("/app/plan", { replace: true });
+
+      setRegPassword("");
+      setRegPassword2("");
+    } catch (error) {
+      console.error(error);
+      setErr(getFriendlyErrorMessage(error));
+    } finally {
+      setRegisterLoading(false);
+    }
+  };
+
+  /* =============== FORGOT PASSWORD =============== */
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    if (!forgotEmail || forgotSending) return;
+
+    try {
+      setForgotSending(true);
+      setForgotErr("");
+      setForgotMsg("");
+
+      const url = joinUrl(VITE_APP_BACKEND, VITE_SEND_FORGOT_PASSWORD);
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(
+          txt || `No se pudo enviar el correo (HTTP ${res.status})`
+        );
+      }
+
+      setForgotMsg(
+        "Si el correo existe en Cumplia, te enviaremos un enlace para restablecer tu contraseña."
+      );
+    } catch (err2) {
+      setForgotErr(err2.message || "Error al enviar el correo.");
+    } finally {
+      setForgotSending(false);
+    }
+  }
+
+  /* ========= Cálculos UI ========= */
+  const isPasswordSecure = isStrongPassword(regPassword);
+  const passwordsDontMatch =
+    regPassword && regPassword2 && regPassword !== regPassword2;
+  const hasUserData = regNombre && regApellidos && regEmail && regTelefono;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(
+    (regEmail || "").trim()
+  );
+
+  const canGoNext =
+    hasUserData &&
+    regPassword &&
+    regPassword2 &&
+    regPassword === regPassword2 &&
+    isPasswordSecure &&
+    !registerLoading &&
+    emailOk;
+
+    useEffect(() => {
+    if (isAuthenticated && isRedirectionActive) {
+      navigate("/app", { replace: true });
+    }
+  }, [isAuthenticated, isRedirectionActive, navigate]);
+
+  /* =============== UI: LOGIN FORM =============== */
+  const renderLoginForm = () => (
+    <form onSubmit={onLoginSubmit}>
+      <p className="login-subtitle">Inicia sesión para continuar</p>
+
+      <label>Correo electrónico</label>
+      <input
+        type="email"
+        placeholder="tu@empresa.com"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+
+      <label>Contraseña</label>
+      <div className="password-wrapper">
+        <input
+          type={showPass ? "text" : "password"}
+          placeholder="••••••••"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+
+        <span className="toggle-eye" onClick={() => setShowPass((v) => !v)}>
+          {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+        </span>
+      </div>
+
+      <div className="row">
+        <label className="checkbox">
+          <input type="checkbox" /> Recordarme
+        </label>
+
+        <button
+          type="button"
+          className="small"
+          style={{
+            color: "#6b7280",
+            textDecoration: "underline",
+            background: "transparent",
+            border: "none",
+            padding: 0,
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setShowForgotModal(true);
+            setForgotErr("");
+            setForgotMsg("");
+            setForgotEmail(email || "");
+          }}
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+      </div>
+
+      <button className="btn block dark" disabled={loginLoading}>
+        {loginLoading ? "Ingresando..." : "Iniciar sesión"}
+      </button>
+
+      <p className="small center" style={{ marginTop: "15px" }}>
+        ¿Nuevo en Cumplia?{" "}
+        <button
+          type="button"
+          className="ax-link"
+          style={{
+            border: "none",
+            background: "transparent",
+            padding: 0,
+            color: "#7fbf3a",
+            textDecoration: "underline",
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setMode("register");
+            setRegisterStep(1);
+            setErr("");
+            setSuccessMsg("");
+          }}
+        >
+          Crear cuenta
+        </button>
+      </p>
+    </form>
+  );
+
+  /* =============== UI: REGISTRO FORM (3 PASOS) =============== */
+  const renderRegisterForm = () => (
+    <form
+      onSubmit={
+        registerStep === 1
+          ? handleNextRegisterStep
+          : registerStep === 2
+          ? handleNextPersonaStep
+          : onRegisterSubmit
+      }
+    >
+      
+      <p className="login-subtitle">
+        {registerStep === 1
+          ? "Crea tu cuenta"
+          : registerStep === 2
+          ? "Selecciona tu tipo de persona"
+          : "Configura tus datos fiscales"}
+      </p>
+
+      {/* Stepper suave */}
+      <div className="register-steps">
+        <div
+          className={`step ${registerStep === 1 ? "is-active" : ""} ${
+            registerStep > 1 ? "is-done" : ""
+          }`}
+        >
+          <div className="step-circle">1</div>
+          <div className="step-label">Cuenta</div>
+        </div>
+        <div
+          className={`step ${registerStep === 2 ? "is-active" : ""} ${
+            registerStep > 2 ? "is-done" : ""
+          }`}
+        >
+          <div className="step-circle">2</div>
+          <div className="step-label">Persona</div>
+        </div>
+        <div className={`step ${registerStep === 3 ? "is-active" : ""}`}>
+          <div className="step-circle">3</div>
+          <div className="step-label">Datos</div>
+        </div>
+      </div>
+
+      {/* STEP 1 */}
+      {registerStep === 1 && (
+        <>
+          <label>Nombre</label>
+          <input
+            type="text"
+            placeholder="Juan"
+            required
+            value={regNombre}
+            onChange={(e) => setRegNombre(e.target.value)}
+          />
+
+          <label>Apellidos</label>
+          <input
+            type="text"
+            placeholder="Pérez López"
+            required
+            value={regApellidos}
+            onChange={(e) => setRegApellidos(e.target.value)}
+          />
+
+          <label>Teléfono</label>
+          <input
+            type="tel"
+            placeholder="+52 55 5123 4567"
+            required
+            value={regTelefono}
+            onChange={(e) => setRegTelefono(e.target.value)}
+          />
+
+          <label>Correo electrónico</label>
+          <input
+            type="email"
+            placeholder="usuario@ejemplo.com"
+            required
+            value={regEmail}
+            onChange={(e) => setRegEmail(e.target.value)}
+          />
+
+          {/* CONTRASEÑA */}
+          <label>Contraseña</label>
+          <div className="password-wrapper">
+            <input
+              type={showPass ? "text" : "password"}
+              placeholder="••••••••"
+              required
+              value={regPassword}
+              onChange={(e) => setRegPassword(e.target.value)}
+              style={{
+                borderColor:
+                  regPassword.length > 0 && !isPasswordSecure
+                    ? "#ef4444"
+                    : undefined,
+              }}
+            />
+            <span className="toggle-eye" onClick={() => setShowPass((v) => !v)}>
+              {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+            </span>
+          </div>
+
+          <label>Repetir contraseña</label>
+          <input
+            type={showPass ? "text" : "password"}
+            placeholder="••••••••"
+            required
+            value={regPassword2}
+            onChange={(e) => setRegPassword2(e.target.value)}
+            style={{
+              borderColor:
+                passwordsDontMatch && regPassword2.length > 0
+                  ? "#ef4444"
+                  : undefined,
+            }}
+          />
+
+          {/* ✅ Caja premium con dots */}
+          <div className="ax-pw-box">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <ShieldCheck size={16} />
+              </span>
+              Requisitos de contraseña
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={pwRules.len}
+                label={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+              />
+              <RuleDot ok={pwRules.upper} label="Una mayúscula" />
+              <RuleDot ok={pwRules.lower} label="Una minúscula" />
+              <RuleDot ok={pwRules.number} label="Un número" />
+              <RuleDot ok={pwRules.special} label="Un carácter especial" />
+              <RuleDot ok={pwMatch} label="Coinciden" />
+            </div>
+          </div>
+
+          <button
+            style={{
+              marginTop: "15px",
+              background: canGoNext ? "var(--dark)" : "#9ca3af",
+              cursor: canGoNext ? "pointer" : "not-allowed",
+            }}
+            className="btn block dark"
+            type="submit"
+            disabled={!canGoNext}
+          >
+            {registerLoading ? "Validando..." : "Continuar"}
+          </button>
+        </>
+      )}
+
+      {/* STEP 2: SELECTOR PREMIUM (CLARITO) */}
+      {registerStep === 2 && (
+        <>
+          <div className="ax-persona-head">
+            <div className="ax-persona-title">Tipo de persona</div>
+            <div className="ax-persona-sub">
+              Elige una opción para configurar tus datos fiscales.
+            </div>
+          </div>
+
+          <div className="ax-persona-grid ax-persona-grid--light">
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "moral" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("moral")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--moral">
+                  <Building2 size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "moral" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
+
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">Moral</div>
+
+              <div className="ax-persona-rules">
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Empresa / organización"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="RFC 12 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "moral"}
+                  label="Razón social obligatoria"
+                />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={
+                "ax-persona-card ax-persona-card--light " +
+                (tipoPersona === "fisica" ? "is-selected" : "")
+              }
+              onClick={() => setTipoPersona("fisica")}
+            >
+              <div className="ax-persona-top">
+                <div className="ax-persona-ic ax-persona-ic--light ax-persona-ic--fisica">
+                  <UserRound size={18} />
+                </div>
+                <div className="ax-persona-badge ax-persona-badge--light">
+                  {tipoPersona === "fisica" ? <BadgeCheck size={16} /> : null}
+                </div>
+              </div>
+
+              <div className="ax-persona-kicker ax-persona-kicker--dark">
+                Persona
+              </div>
+              <div className="ax-persona-name ax-persona-name--dark">
+                Física
+              </div>
+
+              <div className="ax-persona-rules">
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Cuenta personal"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="RFC 13 caracteres"
+                />
+                <RuleDot
+                  ok={tipoPersona === "fisica"}
+                  label="Nombre fiscal automático"
+                />
+              </div>
+            </button>
+          </div>
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1, background: "#f3f4f6", color: "#111827" }}
+              onClick={() => setRegisterStep(1)}
+              disabled={registerLoading}
+            >
+              ← Atrás
+            </button>
+
+            <button
+              className="btn dark"
+              style={{ flex: 1 }}
+              type="submit"
+              disabled={!tipoPersona || registerLoading}
+            >
+              Continuar
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* STEP 3 */}
+      {registerStep === 3 && (
+        <>
+          {/* ✅ Arriba: tipo de persona elegido */}
+          <div className="ax-step3-pill">
+            <span className="ax-step3-pill-ic">
+              {tipoPersona === "moral" ? (
+                <Building2 size={16} />
+              ) : (
+                <UserRound size={16} />
+              )}
+            </span>
+            {tipoPersona === "moral" ? "Persona Moral" : "Persona Física"}
+          </div>
+
+          <label>RFC</label>
+          <input
+            type="text"
+            placeholder={
+              tipoPersona === "moral" ? "EMP800101XXX" : "GARC900101ABC"
+            }
+            required
+            value={tenantRfc}
+            onChange={(e) => setTenantRfc(normalizeRfc(e.target.value))}
+            style={{
+              borderColor:
+                tenantRfc.length > 0 && !rfcCheck.ok ? "#ef4444" : undefined,
+            }}
+          />
+
+          {/* ✅ Caja RFC CLARA / HOMOGÉNEA */}
+          <div className="ax-pw-box ax-rfc-box--light">
+            <div className="ax-pw-title">
+              <span className="ax-pw-title-ic">
+                <BadgeCheck size={16} />
+              </span>
+              Validación RFC
+            </div>
+            <div className="ax-pw-rules">
+              <RuleDot
+                ok={rfcCheck.lenOk}
+                label={
+                  tipoPersona === "moral"
+                    ? "12 caracteres (Moral)"
+                    : "13 caracteres (Física)"
+                }
+              />
+              <RuleDot ok={rfcCheck.patternOk} label="Formato correcto" />
+              <RuleDot ok={rfcCheck.datePartOk} label="Fecha válida (YYMMDD)" />
+            </div>
+          </div>
+
+          {tipoPersona === "moral" ? (
+            <>
+              <label>Razón social</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo S.A. de C.V."
+                required
+                value={tenantRazonSocial}
+                onChange={(e) => setTenantRazonSocial(e.target.value)}
+              />
+
+              <label>Nombre comercial (opcional)</label>
+              <input
+                type="text"
+                placeholder="Mi Empresa Demo"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          ) : (
+            <>
+              <div className="ax-fiscal-hint">
+                <strong>Nombre fiscal:</strong>{" "}
+                {(regNombre + " " + regApellidos).trim() || "—"} <br />
+                <span>(Se toma automáticamente de tu cuenta)</span>
+              </div>
+
+              <label style={{ marginTop: 12 }}>
+                Nombre comercial (opcional)
+              </label>
+              <input
+                type="text"
+                placeholder="Tu marca / alias (opcional)"
+                value={tenantNombreComercial}
+                onChange={(e) => setTenantNombreComercial(e.target.value)}
+              />
+            </>
+          )}
+
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "15px" }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1, background: "#f3f4f6", color: "#111827" }}
+              onClick={() => setRegisterStep(2)}
+              disabled={registerLoading}
+            >
+              ← Atrás
+            </button>
+            <button
+              className="btn dark"
+              style={{ flex: 1 }}
+              type="submit"
+              disabled={
+                registerLoading ||
+                !rfcCheck.ok ||
+                (tipoPersona === "moral" && !tenantRazonSocial)
+              }
+            >
+              {registerLoading ? "Creando cuenta..." : "Crear cuenta"}
+            </button>
+          </div>
+        </>
+      )}
+
+      <p className="small center" style={{ marginTop: "15px" }}>
+        ¿Ya tienes cuenta?{" "}
+        <button
+          type="button"
+          className="ax-link"
+          style={{
+            border: "none",
+            background: "transparent",
+            padding: 0,
+            color: "#7fbf3a",
+            textDecoration: "underline",
+            cursor: "pointer",
+          }}
+          onClick={() => {
+            setMode("login");
+            setRegisterStep(1);
+            setErr("");
+            setSuccessMsg("");
+            navigate({ pathname: location.pathname, search: "" }, { replace: true });
+          }}
+        >
+          Inicia sesión
+        </button>
+      </p>
+
+      {/* ✅ Estilos premium homogéneos */}
+      <style>{`
+        /* ========== Dots + boxes (homogéneo) ========== */
+        .ax-pw-box{
+          margin-top:12px;
+          border:1px solid rgba(34,197,94,.28);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          border-radius:16px;
+          padding:12px;
+        }
+        .ax-pw-title{
+          display:flex;
+          align-items:center;
+          gap:8px;
+          font-weight:900;
+          font-size:13px;
+          margin-bottom:8px;
+          color:#111827;
+        }
+        .ax-pw-title-ic{
+          width:26px; height:26px;
+          border-radius:10px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.25);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+        .ax-pw-rules{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap:8px 12px;
+        }
+        .ax-pw-rule{ display:flex; align-items:center; gap:10px; }
+        .ax-pw-dot{
+          width:12px; height:12px; border-radius:999px;
+          background:#e5e7eb;
+          box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
+          transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+        }
+        .ax-pw-dot.is-ok{
+          background: #22c55e;
+          box-shadow: 0 10px 24px rgba(34,197,94,.22);
+          transform: scale(1.08);
+        }
+        .ax-pw-text{
+          font-size:12px;
+          color:#6b7280;
+          transition: color .18s ease;
+          font-weight:650;
+        }
+        .ax-pw-text.is-ok{
+          color:#14532d;
+          font-weight:900;
+        }
+        @media (max-width:520px){
+          .ax-pw-rules{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 2 (cards claras) ========== */
+        .ax-persona-head{ margin: 8px 0 10px; }
+        .ax-persona-title{
+          font-weight: 950;
+          color: #111827; /* 👈 más oscuro */
+          font-size: 1rem;
+        }
+        .ax-persona-sub{
+          font-size: .85rem;
+          color: #6b7280;
+          margin-top: 2px;
+        }
+        .ax-persona-grid{
+          display:grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+          margin-top: 10px;
+        }
+        .ax-persona-card--light{
+          text-align:left;
+          border: 1px solid rgba(17,24,39,.10);
+          background: #ffffff;
+          border-radius: 18px;
+          padding: 14px;
+          cursor:pointer;
+          color: #111827;
+          position:relative;
+          overflow:hidden;
+          box-shadow: 0 18px 40px rgba(17,24,39,.06);
+          transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+        }
+        .ax-persona-card--light:hover{
+          transform: translateY(-2px);
+          border-color: rgba(34,197,94,.35);
+          box-shadow: 0 22px 54px rgba(34,197,94,.10);
+        }
+        .ax-persona-card--light.is-selected{
+          border-color: rgba(34,197,94,.65);
+          box-shadow: 0 26px 70px rgba(34,197,94,.14);
+        }
+        .ax-persona-card--light::before{
+          content:"";
+          position:absolute;
+          right:-120px;
+          top:-120px;
+          width: 260px;
+          height: 260px;
+          border-radius: 999px;
+          background: radial-gradient(circle at 30% 30%, rgba(34,197,94,.18), rgba(34,197,94,0));
+          pointer-events:none;
+        }
+
+        .ax-persona-top{
+          display:flex;
+          align-items:flex-start;
+          justify-content:space-between;
+          margin-bottom: 10px;
+        }
+        .ax-persona-ic--light{
+          width: 42px;
+          height: 42px;
+          border-radius: 14px;
+          display:grid;
+          place-items:center;
+          border: 1px solid rgba(17,24,39,.10);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#14532d;
+        }
+        .ax-persona-ic--fisica{
+          background: linear-gradient(180deg, rgba(59,130,246,.10), rgba(255,255,255,.92));
+          color:#1e3a8a;
+        }
+        .ax-persona-badge--light{
+          color: rgba(34,197,94,.95);
+        }
+
+        .ax-persona-kicker--dark{
+          font-size: .78rem;
+          color: #6b7280;
+          font-weight: 800;
+        }
+        .ax-persona-name--dark{
+          font-size: 1.1rem;
+          font-weight: 950;
+          margin-top: 2px;
+          color: #111827;
+        }
+
+        @media (max-width: 860px){
+          .ax-persona-grid{ grid-template-columns: 1fr; }
+        }
+
+        /* ========== Step 3 pill (tipo persona) ========== */
+        .ax-step3-pill{
+          display:flex;
+          align-items:center;
+          gap:10px;
+          padding:10px 12px;
+          border-radius:999px;
+          border:1px solid rgba(34,197,94,.25);
+          background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+          color:#111827;
+          font-weight:950;
+          margin: 4px 0 12px;
+        }
+        .ax-step3-pill-ic{
+          width:28px; height:28px;
+          border-radius:999px;
+          display:grid;
+          place-items:center;
+          border:1px solid rgba(34,197,94,.22);
+          background: rgba(34,197,94,.10);
+          color:#14532d;
+        }
+
+        /* Step 3: fiscal hint */
+        .ax-fiscal-hint{
+          margin-top:10px;
+          border-radius:12px;
+          padding:10px 12px;
+          background: rgba(34,197,94,.08);
+          border:1px solid rgba(34,197,94,.22);
+          color:#111827;
+          font-size:.85rem;
+        }
+        .ax-fiscal-hint span{ color:#6b7280; }
+
+        /* Ajuste específico: la caja RFC usa mismo look */
+        .ax-rfc-box--light{
+          border-color: rgba(34,197,94,.28);
+        }
+          
+        
+      `}</style>
+    </form>
+  );
+
+  const scrollToPlans = (e) => {
+    e.preventDefault(); // Evita que la URL cambie bruscamente
+    const element = document.getElementById("planes");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+
+  return (
+    <section
+      className="hero"
+      // 🟢 CAMBIO CLAVE 1: Forzamos display flex y column para anular cualquier Grid CSS
+      style={
+        isAuthenticated
+          ? {
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              marginTop: "0",
+              marginBottom: "0",
+              alignItems: "center",
+              textAlign: "center",
+              minHeight: "60vh", // Asegura que tenga buena altura vertical
+            }
+          : {}
+      }
+    >
+      <div
+        className="hero-copy"
+        // 🟢 CAMBIO CLAVE 2: Forzamos width 100% para que deje de ocupar solo la mitad
+        style={
+          isAuthenticated
+            ? {
+                width: "100%", // Rompe la restricción de ancho del CSS
+                maxWidth: "900px", // Un ancho máximo cómodo para leer
+                margin: "0 auto",
+                marginTop: "0",
+                marginBottom: "0",
+                textAlign: "center",
+                padding: "0 20px", // Un poco de aire a los lados
+                flex: "none", // Evita que flexbox lo encoja
+              }
+            : {}
+        }
+      >
+       <h1 className="animate-entry-1">
+  Cumple con el SAT <span className="highlight">sin exponer</span> tus datos
+</h1>
+        <p className="animate-entry-2">
+          Alertas tempranas antes de que salgan las listas. Conciliación
+          automática con cada versión del SAT y tokenización por tenant.
+        </p>
+
+        <div
+          className="hero-cta animate-entry-3"
+          // 🟢 CAMBIO CLAVE 3: Centramos los botones
+          style={
+            isAuthenticated
+              ? { justifyContent: "center", margin: "2rem auto" }
+              : {}
+          }
+        >
+          <button
+            className="btn demo-btn"
+            style={{
+              background: "#a6d37a",
+              color: "white",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontFamily: "inherit",
+            }}
+            onClick={handleMainAction}
+          >
+            {isAuthenticated ? "Ir al Dashboard" : "Ver demo del reporte"}
+          </button>
+
+          <a
+            className="btn explor-plans"
+            href="#planes"
+            onClick={scrollToPlans}
+            style={{ cursor: "pointer" }}
+          >
+            Explorar planes
+          </a>
+        </div>
+
+        <p className="muted small">
+          Última sincronización SAT: 1 Nov 2025 · Monitoreo federal diario ·
+          Validado por expertos.
+        </p>
+      </div>
+
+      {!isAuthenticated && (
+       <div className="animate-entry-card"> 
+   <aside className="login-card login-card-floating">
+          {err && (
+            <div
+              className="ax-login-error"
+              style={{
+                marginBottom: 8,
+                color: "white",
+                background: "red",
+                padding: "10px",
+                borderRadius: "8px",
+                fontSize: "0.9rem",
+              }}
+            >
+              {err}
+            </div>
+          )}
+          {successMsg && (
+            <div
+              className="ax-login-success"
+              style={{
+                marginBottom: 8,
+                background: "#ecfdf3",
+                border: "1px solid #bbf7d0",
+                padding: "0.5rem 0.75rem",
+                borderRadius: "0.5rem",
+                fontSize: "0.85rem",
+              }}
+            >
+              {successMsg}
+            </div>
+          )}
+
+          {mode === "login" ? renderLoginForm() : renderRegisterForm()}
+        </aside>
+        </div>
+      )}
+
+      
+
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
+        <div className="fpd-backdrop">
+          <style>{`
+            .fpd-backdrop{
+              position:fixed;
+              inset:0;
+              background:rgba(15,23,42,.76);
+              backdrop-filter:blur(10px);
+              display:flex;
+              align-items:center;
+              justify-content:center;
+              z-index:2000;
+            }
+            .fpd-modal{
+              width:100%;
+              max-width:420px;
+              background:rgba(15,23,42,.98);
+              border-radius:1.25rem;
+              border:1px solid rgba(148,163,184,.6);
+              box-shadow:0 24px 70px rgba(15,23,42,.95);
+              padding:1.6rem 1.6rem 1.5rem;
+              color:#e5e7eb;
+            }
+            .fpd-header{
+              display:flex;
+              justify-content:space-between;
+              align-items:flex-start;
+              gap:.5rem;
+              margin-bottom:.9rem;
+            }
+            .fpd-title{ font-size:1.1rem; font-weight:600; }
+            .fpd-sub{ font-size:.82rem; color:#9ca3af; }
+            .fpd-close{
+              border:none;
+              background:transparent;
+              color:#9ca3af;
+              cursor:pointer;
+              font-size:1.1rem;
+              border-radius:999px;
+              width:26px; height:26px;
+              display:flex; align-items:center; justify-content:center;
+            }
+            .fpd-close:hover{ background:rgba(148,163,184,.18); color:#e5e7eb; }
+            .fpd-label{ font-size:.8rem; margin-bottom:.18rem; display:block; }
+            .fpd-input{
+              width:100%;
+              border-radius:.8rem;
+              border:1px solid rgba(148,163,184,.6);
+              background:rgba(15,23,42,.9);
+              padding:.5rem .75rem;
+              font-size:.9rem;
+              color:#e5e7eb;
+              outline:none;
+            }
+            .fpd-input:focus{
+              border-color:#a3e635;
+              box-shadow:0 0 0 1px rgba(190,242,100,.4);
+            }
+            .fpd-btn{
+              margin-top:1rem;
+              width:100%;
+              border-radius:.9rem;
+              border:none;
+              padding:.6rem .9rem;
+              font-size:.9rem;
+              font-weight:600;
+              cursor:pointer;
+              background:linear-gradient(135deg,#a3e635,#4ade80);
+              color:#022c22;
+            }
+            .fpd-btn:disabled{
+              cursor:not-allowed;
+              filter:grayscale(.3) brightness(.85);
+              box-shadow:none;
+            }
+            .fpd-msg{ margin-top:.5rem; font-size:.78rem; color:#9ca3af; }
+            .fpd-msg--err{ color:#fecaca; }`
+            }</style>
+
+          <div className="fpd-modal">
+            <div className="fpd-header">
+              <div>
+                <div className="fpd-title">Recuperar contraseña</div>
+                <div className="fpd-sub">
+                  Ingresa el correo con el que te registraste. Te enviaremos un
+                  enlace seguro para restablecer tu contraseña.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="fpd-close"
+                onClick={() => setShowForgotModal(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleForgotSubmit}>
+              <label className="fpd-label">Correo electrónico</label>
+              <input
+                type="email"
+                className="fpd-input"
+                placeholder="tu@empresa.com"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                required
+              />
+
+              <button
+                type="submit"
+                className="fpd-btn"
+                disabled={!forgotEmail || forgotSending}
+              >
+                {forgotSending
+                  ? "Enviando enlace…"
+                  : "Enviar enlace de recuperación"}
+              </button>
+
+              {forgotMsg && <div className="fpd-msg">{forgotMsg}</div>}
+              {forgotErr && (
+                <div className="fpd-msg fpd-msg--err">{forgotErr}</div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+       {/* ✅ PON TODAS LAS ANIMACIONES AQUÍ, AL FINAL DEL COMPONENTE */}
+      <style jsx="true">{`
+        /* Animación de entrada suave */
+        @keyframes fadeInUp {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        /* Animación de brillo para texto */
+        @keyframes shine {
+          to {
+            background-position: 200% center;
+          }
+        }
+
+        /* Animación de flotación */
+        @keyframes float {
+          0% { transform: translateY(0px); }
+          50% { transform: translateY(-10px); }
+          100% { transform: translateY(0px); }
+        }
+
+        /* Clases para aplicar la animación con retraso (stagger) */
+        .animate-entry-1 { 
+          animation: fadeInUp 0.8s ease-out forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-2 { 
+          animation: fadeInUp 0.8s ease-out 0.2s forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-3 { 
+          animation: fadeInUp 0.8s ease-out 0.4s forwards; 
+          opacity: 0; 
+        }
+        .animate-entry-card { 
+          animation: fadeInUp 1s ease-out 0.5s forwards; 
+          opacity: 0; 
+        }
+
+        /* Texto con gradiente animado */
+        .highlight {
+          background: linear-gradient(90deg, #22c55e, #86efac, #22c55e);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+          animation: shine 4s linear infinite;
+          font-weight: 800;
+        }
+
+        /* Modificamos la clase .login-card o creamos una envolvente */
+        .login-card-floating {
+          animation: float 6s ease-in-out infinite;
+        }
+
+        /* Transiciones para botones */
+        .btn {
+          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 10px 20px -10px rgba(0,0,0,0.2);
+          filter: brightness(1.05);
+        }
+
+        .btn:active {
+          transform: scale(0.98);
+        }
+      `}</style>
+    </section>
+  );
+}
+
+************SECCION DE REPORTE**********
+// src/components/ReporteCumpliaPreview.jsx
+import React from "react";
+
+export default function ReporteCumpliaPreview() {
+  return (
+    <section className="rc-wrap" id="reporte">
+      <style>{`
+        .rc-wrap{
+          background:var(--dark);
+          padding:4rem 1rem 4.5rem;
+        }
+        .rc-inner{
+          max-width:1100px;
+          margin:0 auto;
+          text-align:center;
+        }
+
+        .rc-eyebrow{
+          font-size:.75rem;
+          letter-spacing:.16em;
+          text-transform:uppercase;
+          color:#a5b4fc;
+          font-weight:600;
+          margin-bottom:.4rem;
+        }
+        .rc-main-title{
+          font-size:2rem;
+          line-height:1.2;
+          font-weight:800;
+          color:#ffffff;
+          margin:0 0 .5rem 0;
+        }
+        .rc-subtitle{
+          margin:0 auto 2rem;
+          max-width:48rem;
+          color:#cbd5f5;
+          font-size:.97rem;
+          line-height:1.6;
+        }
+
+        /* PREVIEW DEL REPORTE (tipo navegador) */
+        .rc-preview-shell{
+          background:var(--card);
+          border-radius:1.25rem;
+          border:1px solid var(--ring);
+          padding:0;
+          box-shadow:0 18px 60px rgba(15,23,42,.55);
+          overflow:hidden;
+          margin:0 auto 2.5rem;
+          max-width:860px;
+        }
+        .rc-browser-bar{
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          padding:.6rem 1rem;
+          background:#f9fafb;
+          border-bottom:1px solid #e5e7eb;
+        }
+        .rc-dots{
+          display:flex;
+          gap:.35rem;
+        }
+        .rc-dot{
+          width:9px;height:9px;border-radius:999px;
+        }
+        .rc-dot--red{background:#f97373;}
+        .rc-dot--amber{background:#facc15;}
+        .rc-dot--green{background:#22c55e;}
+        .rc-browser-title{
+          font-size:.75rem;
+          color:#6b7280;
+        }
+
+        .rc-preview-body{
+          background:#ffffff;
+          padding:1.5rem 1.75rem 1.6rem;
+          text-align:left;
+          font-size:.8rem;
+        }
+
+        .rc-report-headline{
+          font-weight:700;
+          font-size:1.05rem;
+          color:#111827;
+          margin-bottom:.2rem;
+        }
+        .rc-report-meta{
+          font-size:.75rem;
+          color:#6b7280;
+          margin-bottom:1.1rem;
+        }
+
+        .rc-summary-table{
+          width:100%;
+          border-collapse:collapse;
+          margin-bottom:1.4rem;
+          font-size:.75rem;
+        }
+        .rc-summary-table th,
+        .rc-summary-table td{
+          border:1px solid #e5e7eb;
+          padding:.4rem .5rem;
+          text-align:left;
+        }
+        .rc-summary-table th{
+          background:#f9fafb;
+          font-weight:600;
+          color:#374151;
+        }
+        .rc-summary-table td{
+          color:#111827;
+        }
+        .rc-summary-table td.rc-number{
+          text-align:center;
+          font-weight:600;
+        }
+
+        .rc-section-title{
+          margin-top:.5rem;
+          margin-bottom:.5rem;
+          font-size:.8rem;
+          font-weight:700;
+          color:#111827;
+        }
+
+        .rc-detail-table{
+          width:100%;
+          border-collapse:collapse;
+          font-size:.74rem;
+        }
+        .rc-detail-table th,
+        .rc-detail-table td{
+          border:1px solid #eef0f4;
+          padding:.35rem .45rem;
+          text-align:left;
+        }
+        .rc-detail-table th{
+          background:#f3f4f6;
+          font-weight:600;
+          color:#374151;
+        }
+        .rc-detail-table td{
+          color:#111827;
+        }
+        .rc-pill{
+          display:inline-flex;
+          align-items:center;
+          padding:.06rem .4rem;
+          border-radius:999px;
+          font-size:.7rem;
+          font-weight:600;
+        }
+        .rc-pill--danger{
+          background:#fee2e2;
+          color:#b91c1c;
+        }
+        .rc-pill--warn{
+          background:#fef3c7;
+          color:#92400e;
+        }
+        .rc-pill--ok{
+          background:#dcfce7;
+          color:#166534;
+        }
+
+        /* FEATURES */
+        .rc-features{
+          display:grid;
+          grid-template-columns:repeat(3, minmax(0,1fr));
+          gap:1.5rem;
+          margin-top:2rem;
+        }
+        .rc-feature{
+          background:rgba(15,23,42,.8);
+          border-radius:1rem;
+          padding:1.2rem 1.1rem;
+          border:1px solid rgba(148,163,184,.26);
+          text-align:left;
+        }
+        .rc-feature:hover{
+          background:rgba(15,23,42,.9);
+          border-color:var(--brand);
+          cursor:pointer;
+          transition:all 300ms ease;
+
+        }
+        .rc-feature-icon{
+          width:32px;
+          height:32px;
+          border-radius:.9rem;
+          background:rgba(148,163,184,.14);
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          margin-bottom:.6rem;
+          font-size:1rem;
+        }
+        .rc-feature-title{
+          font-weight:600;
+          margin-bottom:.25rem;
+          color:#e5e7eb;
+        }
+        .rc-feature-text{
+          font-size:.8rem;
+          color:#cbd5e1;
+          line-height:1.7;
+        }
+
+        @media (max-width:900px){
+          .rc-preview-shell{margin-bottom:2rem;}
+          .rc-features{grid-template-columns:1fr;}
+        }
+      `}</style>
+
+      <div className="rc-inner">
+        {/* Encabezado */}
+        <div style={{ marginBottom: "2rem" }}>
+          <div className="rc-eyebrow">Visibilidad total</div>
+          <h2 className="rc-main-title">Así luce tu reporte Cumplia</h2>
+          <p className="rc-subtitle">
+            Monitorea señales federales a diario, visualiza el historial completo y
+            descarga evidencia con trazabilidad ante el SAT.
+          </p>
+        </div>
+
+        {/* Preview tipo navegador */}
+        <div className="rc-preview-shell">
+          <div className="rc-browser-bar">
+            <div className="rc-dots">
+              <span className="rc-dot rc-dot--red" />
+              <span className="rc-dot rc-dot--amber" />
+              <span className="rc-dot rc-dot--green" />
+            </div>
+            <div className="rc-browser-title">Reporte_Procesamiento_SAT.pdf</div>
+            <div />
+          </div>
+
+          <div className="rc-preview-body">
+            <div className="rc-report-headline">Automática</div>
+            <div className="rc-report-meta">
+              22 de noviembre de 2025 · Versión SAT: 2025-09-30
+            </div>
+
+            <table className="rc-summary-table">
+              <thead>
+                <tr>
+                  <th>RFCs procesados</th>
+                  <th>Coincidencias</th>
+                  <th>Sin coincidencias</th>
+                  <th>Duración</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="rc-number">9</td>
+                  <td className="rc-number">9</td>
+                  <td className="rc-number">0</td>
+                  <td className="rc-number">0.5 seg</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="rc-section-title">Resultados destacados</div>
+
+            <table className="rc-detail-table">
+              <thead>
+                <tr>
+                  <th>RFC</th>
+                  <th>Estado SAT</th>
+                  <th>Resultado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>AAA0910483S</td>
+                  <td>
+                    <span className="rc-pill rc-pill--ok">Desvirtuado</span>
+                  </td>
+                  <td>Regularizado</td>
+                </tr>
+                <tr>
+                  <td>AAAJ80204PA9</td>
+                  <td>
+                    <span className="rc-pill rc-pill--danger">Definitivo</span>
+                  </td>
+                  <td>Coincidencia</td>
+                </tr>
+                <tr>
+                  <td>AAT930326EY6</td>
+                  <td>
+                    <span className="rc-pill rc-pill--danger">Definitivo</span>
+                  </td>
+                  <td>Coincidencia</td>
+                </tr>
+                <tr>
+                  <td>ACD210302PVA</td>
+                  <td>
+                    <span className="rc-pill rc-pill--warn">Presunto</span>
+                  </td>
+                  <td>Coincidencia</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Features debajo del preview */}
+        <div className="rc-features">
+          <div className="rc-feature">
+            <div className="rc-feature-icon">🔍</div>
+            <div className="rc-feature-title">Resultados claros</div>
+            <div className="rc-feature-text">
+              Identifica rápidamente coincidencias y estatus (Presunto, Definitivo,
+              Desvirtuado) tal como se muestran en el reporte descargable.
+            </div>
+          </div>
+
+          <div className="rc-feature">
+            <div className="rc-feature-icon">⚡</div>
+            <div className="rc-feature-title">Velocidad y precisión</div>
+            <div className="rc-feature-text">
+              Procesamiento masivo en milisegundos y conciliación automática con la
+              versión exacta del SAT para cada corrida.
+            </div>
+          </div>
+
+          <div className="rc-feature">
+            <div className="rc-feature-icon">📄</div>
+            <div className="rc-feature-title">Evidencia de auditoría</div>
+            <div className="rc-feature-text">
+              Cada ejecución genera un PDF listo para compartir como evidencia de
+              monitoreo constante ante auditorías internas o externas.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+*********************INFO TOOLTIP****************
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import "../styles/info-tooltip.css";
+
+/**
+ * InfoTooltip (reutilizable)
+ *
+ * Props:
+ * - content: string | JSX   (contenido del tooltip)
+ * - label?: string          (aria-label)
+ * - placement?: "top" | "bottom" | "left" | "right"
+ * - maxWidth?: number
+ * - children?: ReactNode    (si lo pasas, el tooltip se ancla a ese contenido)
+ *
+ * Si NO pasas children, renderiza un icono "?".
+ */
+export default function InfoTooltip({
+  content,
+  label = "Más información",
+  placement = "top",
+  maxWidth = 320,
+  children,
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  const placementClass = useMemo(() => {
+    switch (placement) {
+      case "bottom":
+        return "it--bottom";
+      case "left":
+        return "it--left";
+      case "right":
+        return "it--right";
+      default:
+        return "it--top";
+    }
+  }, [placement]);
+
+  
+  useEffect(() => {
+    if (!open) return;
+
+    const onDown = (e) => {
+      if (!wrapRef.current) return;
+      if (!wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown, { passive: true });
+    document.addEventListener("keydown", onKey);
+
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span
+      className="it-wrap"
+      ref={wrapRef}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className={children ? "it-anchor it-anchor--custom" : "it-anchor"}
+        aria-label={label}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {children ? children : <span className="it-qmark">?</span>}
+      </button>
+
+      {open ? (
+        <span
+          role="tooltip"
+          className={`it-pop ${placementClass}`}
+          style={{ maxWidth }}
+        >
+          <span className="it-pop-inner">{content}</span>
+          <span className="it-arrow" />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+
+*********************INFO CSS***********
+.it-wrap{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.it-anchor{
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #6b7280);
+}
+
+.it-anchor--custom{
+  cursor: help;
+}
+
+.it-qmark{
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  border: 1px solid rgba(0,0,0,0.15);
+  background: rgba(255,255,255,0.9);
+  line-height: 1;
+}
+
+.it-pop{
+  position: absolute;
+  z-index: 50;
+  min-width: 220px;
+  transform: translateY(-8px);
+}
+
+.it-pop-inner{
+  display: block;
+  background: #111827;
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0,0,0,0.18);
+  font-size: 12px;
+  text-align: start;
+  line-height: 1.35;
+}
+
+.it--top{ bottom: 100%; left: 50%; transform: translate(-50%, -8px); }
+.it--bottom{ top: 100%; left: 50%; transform: translate(-50%, 8px); }
+.it--left{ right: 100%; top: 50%; transform: translate(-8px, -50%); }
+.it--right{ left: 100%; top: 50%; transform: translate(8px, -50%); }
+
+.it-arrow{
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #111827;
+  transform: rotate(45deg);
+}
+
+.it--top .it-arrow{ left: 50%; bottom: -5px; transform: translateX(-50%) rotate(45deg); }
+.it--bottom .it-arrow{ left: 50%; top: -5px; transform: translateX(-50%) rotate(45deg); }
+.it--left .it-arrow{ right: -5px; top: 50%; transform: translateY(-50%) rotate(45deg); }
+.it--right .it-arrow{ left: -5px; top: 50%; transform: translateY(-50%) rotate(45deg); }
+
+
+
+
+@media (max-width: 768px) {
+    .it-pop-inner {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 8.5px;
+}
+}
+
+
+@media (max-width: 480px) {
+  .it-pop {
+    max-width: calc(100vw - 24px);
+    min-width: 200px;
+  }
+
+
+  
+  .it--bottom,
+  .it--top {
+    left: auto;
+    right: 0;
+    transform: translateY(8px);
+  }
+
+  .it--top {
+    transform: translateY(-8px);
+  }
+
+  
+  .it--bottom .it-arrow,
+  .it--top .it-arrow {
+    left: auto;
+    right: 10px;
+    transform: rotate(45deg);
+  }
+
+  
+  .it-pop-inner {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 9px;
+  }
+} 
+
+

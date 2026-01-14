@@ -679,49 +679,59 @@ export default function UsuariosPage() {
                       <td data-label="Rol">{rol}</td>
 
                       <td data-label="Subgrupos">
-                        <div className="rf-group-cell">
-                          <div className="rf-carousel-top">
-                            {(() => {
-                              const userGroups = getGroupsOfUser(u);
-                              const currentIndex = groupIndices[key] || 0;
-                              const safeIndex =
-                                currentIndex < userGroups.length ? currentIndex : 0;
-                              const currentGroupView =
-                                userGroups.length > 0 ? userGroups[safeIndex] : null;
+  {/* LÓGICA AGREGADA: Si es ADMIN, mostrar "No disponible" */}
+  {u?.rol_id === ROLE_IDS.ADMIN ? (
+    <div className="rf-group-cell">
+      <span className="rf-no-group" style={{ fontStyle: "italic", opacity: 0.7 }}>
+        No disponible
+      </span>
+    </div>
+  ) : (
+    /* LÓGICA ORIGINAL: Para los demás roles, mostrar el selector y botón */
+    <div className="rf-group-cell">
+      <div className="rf-carousel-top">
+        {(() => {
+          const userGroups = getGroupsOfUser(u);
+          const currentIndex = groupIndices[key] || 0;
+          const safeIndex =
+            currentIndex < userGroups.length ? currentIndex : 0;
+          const currentGroupView =
+            userGroups.length > 0 ? userGroups[safeIndex] : null;
 
-                              return (
-                                <>
-                                  {currentGroupView ? (
-                                    <span className="rf-carousel-text">
-                                      {currentGroupView}
-                                    </span>
-                                  ) : (
-                                    <span className="rf-no-group">Sin grupos</span>
-                                  )}
+          return (
+            <>
+              {currentGroupView ? (
+                <span className="rf-carousel-text">
+                  {currentGroupView}
+                </span>
+              ) : (
+                <span className="rf-no-group">Sin grupos</span>
+              )}
 
-                                  <button
-                                    className="rf-carousel-arrow"
-                                    disabled={userGroups.length <= 1}
-                                    onClick={() => handleNextGroup(key, userGroups.length)}
-                                    title="Ver siguiente grupo"
-                                    type="button"
-                                  >
-                                    ›
-                                  </button>
-                                </>
-                              );
-                            })()}
-                          </div>
+              <button
+                className="rf-carousel-arrow"
+                disabled={userGroups.length <= 1}
+                onClick={() => handleNextGroup(key, userGroups.length)}
+                title="Ver siguiente grupo"
+                type="button"
+              >
+                ›
+              </button>
+            </>
+          );
+        })()}
+      </div>
 
-                          <button
-                            className="rf-assign-trigger"
-                            onClick={() => openAssignModal(u)}
-                            type="button"
-                          >
-                            Asignar grupos
-                          </button>
-                        </div>
-                      </td>
+      <button
+        className="rf-assign-trigger"
+        onClick={() => openAssignModal(u)}
+        type="button"
+      >
+        Asignar grupos
+      </button>
+    </div>
+  )}
+</td>
 
                       <td data-label="Estado">
                         <span className={badgeCls}>{estadoText}</span>
