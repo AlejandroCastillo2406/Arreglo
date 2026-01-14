@@ -135,7 +135,7 @@ export default function UsuariosPage() {
   const [modalMode, setModalMode] = useState("create"); // "create" | "edit"
   const [editingUser, setEditingUser] = useState(null);
 
-  // todo desde context (cacheado)
+ 
   const {
     users,
     usersLoading,
@@ -1210,7 +1210,7 @@ export default function UsuariosPage() {
         </div>
       </div>
 
-      {/* ✅ ConfirmModal eliminar */}
+      {/*  ConfirmModal eliminar */}
       <ConfirmModal
         open={deleteOpen}
         tone="danger"

@@ -303,7 +303,7 @@ export default function DashboardPage() {
       {isInitialLoading && <Loader text="Cargando tu información.." />}
 
       {/* ============================
-          ✅ MODO SIN GRUPOS: TODO IGUAL + columna "Grupos"
+           MODO SIN GRUPOS: TODO IGUAL + columna "Grupos"
          ============================ */}
       {!hasGroups && (
         <>
@@ -516,7 +516,7 @@ export default function DashboardPage() {
                           }}
                         >
                           Estatus SAT
-                          {/* ✅ Solo desktop */}
+                          {/*  Solo desktop */}
                           <span className="ax-only-desktop">
                             <InfoTooltip
                               placement="bottom"
@@ -565,7 +565,7 @@ export default function DashboardPage() {
                       </button>
                     </th>
 
-                    {/* ✅ NUEVO: columna grupos */}
+                    {/*  NUEVO: columna grupos */}
                     <th>Grupos</th>
 
                     <th>Acción</th>
@@ -595,7 +595,7 @@ export default function DashboardPage() {
                             <span className="ax-cell-inline">
                               <span className={badge.cls}>{badge.text}</span>
 
-                              {/* ✅ Solo móvil */}
+                              {/*  Solo móvil */}
                               <span className="ax-only-mobile">
                                 <InfoTooltip
                                   ariaLabel="Qué significa este estatus"
@@ -652,7 +652,7 @@ export default function DashboardPage() {
       )}
 
       {/* ============================
-          ✅ MODO CON GRUPOS: SOLO TABLAS POR GRUPO + UI premium
+          MODO CON GRUPOS: SOLO TABLAS POR GRUPO + UI premium
          ============================ */}
       {hasGroups && (
         <>
@@ -886,7 +886,7 @@ export default function DashboardPage() {
       }}
     >
       Estatus SAT
-      {/* ✅ Solo desktop */}
+      {/*  Solo desktop */}
       <span className="ax-only-desktop">
         <InfoTooltip
           placement="bottom"
@@ -953,7 +953,7 @@ export default function DashboardPage() {
                                   <span className="ax-cell-inline">
                                     <span className={badge.cls}>{badge.text}</span>
 
-                                    {/* ✅ Tooltips: reusamos los mismos del modo sin grupos */}
+                                    {/*  Tooltips: reusamos los mismos del modo sin grupos */}
                                     <span className="ax-only-mobile">
                                       <InfoTooltip
                                         ariaLabel="Qué significa este estatus"

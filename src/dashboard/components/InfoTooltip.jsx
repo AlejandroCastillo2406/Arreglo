@@ -14,7 +14,7 @@ export default function InfoTooltip({
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const wrapRef = useRef(null);
   
-  // ✅ 1. Referencia para detectar si es interacción táctil
+  //  1. Referencia para detectar si es interacción táctil
   const isTouch = useRef(false);
 
   const updatePosition = () => {
@@ -31,7 +31,7 @@ export default function InfoTooltip({
     });
   };
 
-  // ✅ 2. Modificamos el MouseEnter
+  //  2. Modificamos el MouseEnter
   const handleMouseEnter = () => {
     // Si la interacción viene de un toque, ignoramos el hover
     // para evitar que se abra y luego el click lo cierre inmediatamente.
@@ -57,7 +57,7 @@ export default function InfoTooltip({
     setOpen((v) => !v);
   };
 
-  // ✅ 3. Handler para detectar inicio de toque
+  // 3. Handler para detectar inicio de toque
   const handleTouchStart = () => {
     isTouch.current = true;
   };
@@ -115,7 +115,7 @@ export default function InfoTooltip({
       <span
         className="it-wrap"
         ref={wrapRef}
-        /* ✅ Agregamos el listener de touch */
+        
         onTouchStart={handleTouchStart}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}

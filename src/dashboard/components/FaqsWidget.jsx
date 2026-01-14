@@ -303,7 +303,7 @@ export default function FaqsWidget({
         )}
       </div>
 
-      {/* estilos FAQ (idénticos a tu bloque) */}
+      {/* estilos FAQ */}
       <style>{`
         /* FAQ */
         .ax-faq-wrap{
