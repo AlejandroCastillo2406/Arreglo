@@ -24,13 +24,12 @@ const {
   VITE_PROVEEDORES_EDIT,
   VITE_GET_PLANS,
   VITE_GET_MY_PLAN,
+  VITE_GET_FAQS,
+  VITE_AUTH_USERS,
+  VITE_CREATE_USER,
 } = config;
 
-const USERS_PATH = "/api/v1/auth/users";
-const CREATE_USER_PATH = "/api/v1/auth/create-user";
-const UPDATE_USER_PATH = "/api/v1/auth/users"; // + /{user_id}
 
-const FAQS_PATH = "/api/v1/faqs/";
 
 function friendlyApiError(raw = "") {
   let msg = (raw || "").toString().trim();
@@ -848,7 +847,7 @@ export function AppDataProvider({ children }) {
       throw new Error(`HTTP ${res.status} ${txt || ""}`);
     }
 
-    // ✅ 1) Actualización optimista de RFCS (ya lo tenías)
+    //  1) Actualización optimista de RFCS (ya lo tenías)
     setRfcsByKey((prev) => {
       const next = {};
       for (const [pageKey, pageInfo] of Object.entries(prev)) {
@@ -861,7 +860,7 @@ export function AppDataProvider({ children }) {
       return next;
     });
 
-    // ✅ 2) Actualización optimista de ALERTAS paginadas (modo sin grupos)
+    // 2) Actualización optimista de ALERTAS paginadas (modo sin grupos)
     setAlertasByPage((prev) => {
       const next = { ...(prev || {}) };
 
@@ -879,7 +878,7 @@ export function AppDataProvider({ children }) {
       return next;
     });
 
-    // ✅ 3) Actualización optimista de ALERTAS todos (modo con grupos)
+    //  3) Actualización optimista de ALERTAS todos (modo con grupos)
     setAlertasTodosProjected((prev) => {
       const next = { ...(prev || {}) };
 
@@ -897,7 +896,7 @@ export function AppDataProvider({ children }) {
       return next;
     });
 
-    // ✅ 4) (Opcional pero recomendado) revalidar desde API para quedar 100% consistente
+    //  4) (Opcional pero recomendado) revalidar desde API para quedar 100% consistente
     // - si el usuario tiene grupos => refresca /proveedores/todos
     // - si no tiene grupos => refresca la primera página (o la que uses)
     try {
@@ -1011,7 +1010,7 @@ export function AppDataProvider({ children }) {
   const [faqsError, setFaqsError] = useState("");
   const [faqsLoaded, setFaqsLoaded] = useState(false);
 
-  const loadFaqs = useCallback(
+ const loadFaqs = useCallback(
     async ({ force = false } = {}) => {
       if (faqsLoaded && !force) return faqs;
 
@@ -1019,7 +1018,8 @@ export function AppDataProvider({ children }) {
         setFaqsLoading(true);
         setFaqsError("");
 
-        const url = joinUrl(VITE_APP_BACKEND, FAQS_PATH);
+        // USA LA NUEVA VARIABLE AQUÍ
+        const url = joinUrl(VITE_APP_BACKEND, VITE_GET_FAQS);
         const res = await fetch(url, { method: "GET" });
 
         if (!res.ok) {
@@ -1042,7 +1042,7 @@ export function AppDataProvider({ children }) {
         setFaqsLoading(false);
       }
     },
-    [VITE_APP_BACKEND, faqsLoaded, faqs]
+    [VITE_APP_BACKEND, VITE_GET_FAQS, faqsLoaded, faqs]
   );
 
   // =========================
@@ -1069,7 +1069,7 @@ export function AppDataProvider({ children }) {
         setUsersLoading(true);
         setUsersError("");
 
-        const url = joinUrl(VITE_APP_BACKEND, USERS_PATH);
+        const url = joinUrl(VITE_APP_BACKEND, VITE_AUTH_USERS);
         const res = await fetch(url, {
           method: "GET",
           headers: {
@@ -1105,7 +1105,7 @@ export function AppDataProvider({ children }) {
       const token = getBearerToken();
       if (!token) throw new Error("No hay sesión activa.");
 
-      const url = joinUrl(VITE_APP_BACKEND, CREATE_USER_PATH);
+      const url = joinUrl(VITE_APP_BACKEND, VITE_CREATE_USER);
 
       const res = await fetch(url, {
         method: "POST",
@@ -1138,7 +1138,7 @@ export function AppDataProvider({ children }) {
 
       const url = joinUrl(
         VITE_APP_BACKEND,
-        `${UPDATE_USER_PATH}/${encodeURIComponent(userId)}`
+        `${VITE_AUTH_USERS}/${encodeURIComponent(userId)}`
       );
 
       const res = await fetch(url, {

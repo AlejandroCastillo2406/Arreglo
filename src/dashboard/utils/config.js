@@ -16,6 +16,7 @@ const config = {
     VITE_CREAR_ORDEN_EXCEDENTES : import.meta.env.VITE_CREAR_ORDEN_EXCEDENTES,
     VITE_REGISTRAR_USUARIO : import.meta.env.VITE_REGISTRAR_USUARIO,
     VITE_AUTH_USERS: import.meta.env.VITE_AUTH_USERS,
+    VITE_CREATE_USER: import.meta.env.VITE_CREATE_USER,
     VITE_CREAR_TENANT : import.meta.env.VITE_CREAR_TENANT,
     VITE_ME : import.meta.env.VITE_ME,
     VITE_CHANGE_PASSWORD : import.meta.env.VITE_CHANGE_PASSWORD,
@@ -38,6 +39,7 @@ const config = {
     VITE_REACTIVAR_SUSCRIPCION: import.meta.env.VITE_REACTIVAR_SUSCRIPCION,
     VITE_METODO_PAGO: import.meta.env.VITE_METODO_PAGO,
     VITE_TENANT_PROVEEDORES_TODOS : import.meta.env.VITE_TENANT_PROVEEDORES_TODOS,
+    VITE_GET_FAQS: import.meta.env.VITE_GET_FAQS,
 }   
 
 export default config;
