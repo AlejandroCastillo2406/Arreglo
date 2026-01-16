@@ -102,13 +102,18 @@ export default function DashboardPage() {
 
   // plan expired check
   useEffect(() => {
+    if (hasGroups) {
+      setPlanExpiredOpen(false);
+      return;
+    }
+
     if (tenantMe && tenantMe.fecha_fin_plan) {
       const fechaFin = new Date(tenantMe.fecha_fin_plan);
       const hoy = new Date();
-      if (hoy > fechaFin) setPlanExpiredOpen(true);
-      else setPlanExpiredOpen(false);
+      setPlanExpiredOpen(hoy > fechaFin);
     }
-  }, [tenantMe]);
+  }, [tenantMe, hasGroups]);
+
 
   const isFreePlan = Number(tenantMe?.plan_id) === 5;
 
@@ -368,7 +373,9 @@ export default function DashboardPage() {
                 </Link>
                 <button
                   className="ax-btn ax-btn--ghost ax-btn-dr"
-                  onClick={() => setExcedentesOpen(true)}
+                  onClick={() => {
+                    if (!hasGroups) setExcedentesOpen(true);
+                  }}
                 >
                   Pagar excedentes
                   {feeEstimate != null
@@ -1007,10 +1014,12 @@ export default function DashboardPage() {
       )}
 
       {/* Modals */}
-      <ExcedentesModal
-        open={excedentesOpen}
-        onClose={() => setExcedentesOpen(false)}
-      />
+      {!hasGroups && (
+        <ExcedentesModal
+          open={excedentesOpen}
+          onClose={() => setExcedentesOpen(false)}
+        />
+      )}
 
       <RFCHistoricoModal
         open={!!rfcOpen}

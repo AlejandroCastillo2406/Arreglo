@@ -11,7 +11,8 @@ const {
   VITE_CONCILIACION_DETALLE,
   VITE_GET_CORREO,
   VITE_SEND_CONCILIACION,
-  VITE_RESEND_VERIFICATION
+  VITE_RESEND_VERIFICATION,
+  VITE_DOWNLOAD_VERSION
 } = config;
 
 function joinUrl(base, path) {
@@ -48,6 +49,28 @@ function getBearerToken() {
     null
   );
 }
+function tipoToFuente(tipo = "") {
+  const t = (tipo || "").toLowerCase();
+
+  // Automática / Excedentes pago => SAT
+  if (t.includes("autom")) return "SAT";
+  if (t.includes("exced")) return "SAT";
+
+  // Federal Diaria => DOF
+  if (t.includes("federal") || t.includes("diaria") || t.includes("dof")) return "DOF";
+
+  // fallback seguro
+  return "SAT";
+}
+
+function extFromContentType(ct = "") {
+  const v = (ct || "").toLowerCase();
+  if (v.includes("csv")) return "csv";
+  if (v.includes("zip")) return "zip";
+  if (v.includes("json")) return "json";
+  return "csv";
+}
+
 export default function ConciliacionDetallePage() {
   const token = getBearerToken();
   const { id } = useParams();
@@ -308,6 +331,65 @@ async function handleResendVerification(email) {
     setResendBusyEmail("");
   }
 }
+async function handleDownloadSatFullCsv() {
+  if (downloading) return;
+
+  const token = getBearerToken();
+  if (!token) {
+    setErr("No hay sesión activa. Inicia sesión de nuevo.");
+    return;
+  }
+
+  const version = header?.version;
+  if (!version || version === "—") {
+    setErr("No hay versión disponible para descargar.");
+    return;
+  }
+
+  setErr("");
+  setDownloading("sat_full"); // ✅ nuevo estado
+
+  try {
+    const fuente = tipoToFuente(header?.tipo);
+    const url = joinUrl(VITE_APP_BACKEND, VITE_DOWNLOAD_VERSION);
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ fuente, version }),
+    });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(txt || `No se pudo descargar (HTTP ${res.status})`);
+    }
+
+    // Descargar binario
+    const blob = await res.blob();
+
+    // Nombre de archivo sugerido
+    const ct = res.headers.get("content-type") || "";
+    const ext = extFromContentType(ct);
+    const safeVersion = String(version).replace(/[^\w.-]+/g, "_");
+    const filename = `${fuente}-version-${safeVersion}.${ext}`;
+
+    const a = document.createElement("a");
+    const href = URL.createObjectURL(blob);
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(href);
+  } catch (e) {
+    setErr(e?.message || "No se pudo descargar el CSV SAT completo");
+  } finally {
+    setDownloading(null);
+  }
+}
 
 
 
@@ -433,9 +515,16 @@ async function handleResendVerification(email) {
               <span className="ax-v">Usada</span>
             </div>
           </div>
-          <button className="ax-btn ax-btn--ghost" style={{ marginTop: 12 }}>
-            Descargar CSV SAT completo
+          <button
+            className="ax-btn ax-btn--ghost"
+            style={{ marginTop: 12 }}
+            onClick={handleDownloadSatFullCsv}
+            disabled={!!downloading}
+            aria-busy={downloading === "sat_full"}
+          >
+            {downloading === "sat_full" ? "Descargando…" : "Descargar CSV SAT completo"}
           </button>
+
         </div>
 
         <div className="ax-card" style={{maxWidth:'84%'}}>

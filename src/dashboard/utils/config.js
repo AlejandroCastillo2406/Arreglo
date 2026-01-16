@@ -40,6 +40,7 @@ const config = {
     VITE_METODO_PAGO: import.meta.env.VITE_METODO_PAGO,
     VITE_TENANT_PROVEEDORES_TODOS : import.meta.env.VITE_TENANT_PROVEEDORES_TODOS,
     VITE_GET_FAQS: import.meta.env.VITE_GET_FAQS,
+    VITE_DOWNLOAD_VERSION: import.meta.env.VITE_DOWNLOAD_VERSION
 }   
 
 export default config;

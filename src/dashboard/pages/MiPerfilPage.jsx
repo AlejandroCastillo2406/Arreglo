@@ -25,6 +25,20 @@ function badgeClass(ok) {
   return ok ? "ax-badge ax-badge--success" : "ax-badge ax-badge--muted";
 }
 
+// Rol id -> nombre para UI
+function rolIdToName(rolId) {
+  switch (rolId) {
+    case "5412add3-0078-45fb-a1cd-5b85fdd9b3e3":
+      return "Admin";
+    case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
+      return "Editor";
+    case "5113b807-e6ff-4c09-806a-e24c5df418a5":
+      return "Viewer";
+    default:
+      return "—";
+  }
+}
+
 export default function ProfileView() {
   const {
     me,
@@ -84,6 +98,15 @@ export default function ProfileView() {
     setTNombreComercial(tenantMe?.nombre_comercial || "");
     setTRazonSocial(tenantMe?.razon_social || "");
   }, [tenantMe]);
+
+  // ✅ Rol UI + permiso de editar tenant (solo se bloquea Editor/Viewer)
+  const roleName = useMemo(() => rolIdToName(me?.rol_id), [me?.rol_id]);
+  const canEditTenant = !["Editor", "Viewer"].includes(roleName);
+
+  // Si cambia permiso mientras editaba tenant, salir de edición
+  useEffect(() => {
+    if (!canEditTenant && tenantEditing) setTenantEditing(false);
+  }, [canEditTenant, tenantEditing]);
 
   // ------- Persona labels (física / moral) -------
   const personaMeta = useMemo(() => {
@@ -149,13 +172,12 @@ export default function ProfileView() {
 
   const loading = !!meLoading;
   const tenantLoading = !!tenantMeLoading;
-
   const isInitialLoading = loading || tenantLoading;
 
   return (
-          
     <div className="ax-content" style={{ paddingLeft: 0, paddingTop: 0 }}>
       {isInitialLoading && <Loader text="Cargando tu perfil.." />}
+
       <style>{`
         .pf-header{
           display:flex;
@@ -471,19 +493,20 @@ export default function ProfileView() {
                   </span>
                 </div>
               )}
+
               <button
-                    className="ax-btn ax-btn--ghost"
-                    onClick={() => setOpenPw(true)}
-                    type="button"
-                    style={{ width: "auto", marginTop: 15 }}
-                  >
-                    Cambiar contraseña
-                  </button>
+                className="ax-btn ax-btn--ghost"
+                onClick={() => setOpenPw(true)}
+                type="button"
+                style={{ width: "auto", marginTop: 15 }}
+              >
+                Cambiar contraseña
+              </button>
+
               <ChangePasswordModal
                 open={openPw}
                 onClose={() => setOpenPw(false)}
                 onSuccess={() => {
-                  // opcional: refrescar perfil
                   setOpenPw(false);
                 }}
               />
@@ -533,7 +556,7 @@ export default function ProfileView() {
               <div className="pf-kv-row">
                 <div className="pf-k">Rol</div>
                 <div className="pf-v" title={me?.rol_id || ""}>
-                  {me?.rol_id || "—"}
+                  {roleName}
                 </div>
               </div>
 
@@ -564,7 +587,8 @@ export default function ProfileView() {
           </div>
 
           <div className="pf-actions">
-            {!tenantEditing ? (
+            {/* ✅ Botón Editar DESAPARECE para Editor/Viewer */}
+            {!tenantEditing && canEditTenant && (
               <button
                 className="pf-btn pf-btn--primary"
                 type="button"
@@ -576,7 +600,9 @@ export default function ProfileView() {
               >
                 Editar
               </button>
-            ) : (
+            )}
+
+            {tenantEditing && (
               <>
                 <button
                   className="pf-btn pf-btn--ghost"
@@ -662,7 +688,7 @@ export default function ProfileView() {
                 className="pf-input"
                 value={tNombreComercial}
                 onChange={(e) => setTNombreComercial(e.target.value)}
-                disabled={!tenantEditing}
+                disabled={!tenantEditing || !canEditTenant}
                 placeholder={personaMeta.isFisica ? "Ej. Marco" : "Ej. Axfiis"}
               />
             )}
@@ -677,7 +703,7 @@ export default function ProfileView() {
                 className="pf-input"
                 value={tRazonSocial}
                 onChange={(e) => setTRazonSocial(e.target.value)}
-                disabled={!tenantEditing}
+                disabled={!tenantEditing || !canEditTenant}
                 placeholder={personaMeta.isFisica ? "Ej. Marco Navez" : "Ej. Axfiis SA de CV"}
               />
             )}
