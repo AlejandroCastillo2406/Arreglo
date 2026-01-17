@@ -1,0 +1,315 @@
+
+.navbar {
+  background: #0a2540;
+  color: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.navbar.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: 80px;
+  display: flex;
+}
+.nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  width: 90%;
+}
+.brand {
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #fff;
+  text-decoration: none;
+}
+.logo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #7fbf3a;
+  box-shadow: 0 0 0 4px rgba(127, 191, 58, 0.25);
+}
+.links a {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  opacity: 0.9;
+}
+.links a.active,
+.links a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.actions .link {
+  background: transparent;
+  border: 0;
+  color: #cfe3ff;
+  cursor: pointer;
+}
+.actions .cta {
+  background: #0b2a48;
+  border: 1px solid #0b2a48;
+  color: #fff;
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+/* ---------- Hamburguesa ---------- */
+
+.nav-toggle {
+  display: none;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.25s ease, border-color 0.25s ease,
+    transform 0.18s ease;
+}
+.nav-toggle:hover {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.4);
+}
+.nav-toggle span {
+  position: absolute;
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  transition: transform 0.22s ease, opacity 0.18s ease, top 0.22s ease,
+    bottom 0.22s ease;
+}
+.nav-toggle span:nth-child(1) {
+  top: 13px;
+}
+.nav-toggle span:nth-child(2) {
+  top: 18px;
+}
+.nav-toggle span:nth-child(3) {
+  bottom: 13px;
+}
+
+.nav-toggle.is-open span:nth-child(1) {
+  top: 18px;
+  transform: rotate(45deg);
+}
+.nav-toggle.is-open span:nth-child(2) {
+  opacity: 0;
+}
+.nav-toggle.is-open span:nth-child(3) {
+  bottom: 18px;
+  transform: rotate(-45deg);
+}
+
+/* ---------- Menú móvil overlay + panel deslizante ---------- */
+
+.nav-mobile {
+  position: fixed;
+  inset: 80px 0 0 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+/* Fondo atenuado, más ligero */
+.nav-mobile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      circle at top,
+      rgba(15, 23, 42, 0.45),
+      rgba(15, 23, 42, 0.7)
+    );
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.nav-mobile--open {
+  pointer-events: auto;
+  opacity: 1;
+}
+.nav-mobile--open::before {
+  opacity: 1;
+}
+
+/* Panel que entra de derecha a izquierda */
+.nav-mobile-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: calc(100% - 0px);
+  max-width: 420px;
+  width: 50%;
+  background: rgba(15, 23, 42, 0.96);
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.5);
+  padding: 1.25rem 1.5rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.nav-mobile--open .nav-mobile-panel {
+  transform: translateX(0);
+}
+
+/* Links y acciones dentro del panel */
+
+.nav-mobile-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+
+.nav-mobile-links a {
+  padding: 0.65rem 0.4rem;
+  border-radius: 0.7rem;
+  color: #e5e7eb;
+  font-size: 0.98rem;
+}
+.nav-mobile-links a.active,
+.nav-mobile-links a:hover {
+  background: rgba(148, 163, 184, 0.22);
+  color: #f9fafb;
+}
+
+.nav-mobile-divider {
+  margin: 0.6rem 0 0.4rem;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(148, 163, 184, 0.35),
+    transparent
+  );
+}
+
+.nav-mobile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.nav-mobile-actions .link {
+  background: transparent;
+  border: 0;
+  color: #cbd5f5;
+  padding: 0.45rem 0.4rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-mobile-actions .cta {
+  background: #0b2a48;
+  border-radius: 0.9rem;
+  border: 1px solid #1e3a8a;
+  padding: 0.6rem 0.9rem;
+  color: #f9fafb;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.7);
+}
+
+/* ---------- Breakpoints ---------- */
+
+@media (max-width: 960px) {
+  .links,
+  .actions {
+    display: none;
+  }
+
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  .nav-inner {
+    padding-inline: 1.25rem;
+  }
+}
+
+/* --- 1. ANIMACIÓN DE PULSO (LO QUE PEDISTE) --- */
+@keyframes pulse-green {
+  0% {
+    box-shadow: 0 0 0 0 rgba(127, 191, 58, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(127, 191, 58, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(127, 191, 58, 0);
+  }
+}
+
+.logo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #7fbf3a;
+  /* Reemplazamos el box-shadow estático por la animación */
+  animation: pulse-green 2s infinite; 
+}
+
+/* --- 2. MEJORAS VISUALES (GLASSMORPHISM) --- */
+
+/* Modificamos la navbar base para que sea transparente al inicio */
+.navbar {
+  background: #0a2540; /* Antes era #0a2540 */
+  color: #fff;
+  border-bottom: 1px solid transparent;
+  transition: all 0.3s ease; /* Suaviza el cambio de color al hacer scroll */
+}
+
+/* Esta clase se agregará con React cuando bajes el scroll */
+.navbar.is-scrolled {
+  background: rgba(10, 37, 64, 0.85); /* Color semitransparente */
+  backdrop-filter: blur(12px); /* Efecto vidrio borroso */
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+}
+
+/* Mejora al botón CTA (Hover efecto glow) */
+.actions .cta {
+  transition: all 0.3s ease;
+}
+.actions .cta:hover {
+  background: #113a6b;
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.3); /* Brillo azul suave */
+  transform: translateY(-1px);
+}
+
+
+.navbar.nav-solid-force {
+  background: #0f172a !important; /* Color oscuro sólido (Slate-900) */
+  backdrop-filter: none !important; /* Quitamos el efecto borroso */
+  box-shadow: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: background 0.2s ease;
+}

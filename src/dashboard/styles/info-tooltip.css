@@ -1,0 +1,150 @@
+/* info-tooltip.css */
+
+.it-wrap {
+  display: inline-flex;
+  align-items: center;
+  /* Ya no necesitamos position: relative aquí para el popup, 
+     pero sirve para el flujo normal */
+}
+
+.it-anchor {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #6b7280);
+}
+
+.it-anchor--custom {
+  cursor: help;
+}
+
+.it-qmark {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.9);
+  line-height: 1;
+}
+
+/* --- ESTILOS DEL PORTAL --- */
+
+/* El contenedor que creamos con el Portal tiene el tamaño exacto del botón 
+   y está en posición absoluta en el body. El .it-pop se posiciona relativo a él. */
+.it-portal-container {
+  z-index: 9999; /* Muy alto para estar sobre todo */
+}
+
+.it-pop {
+  position: absolute;
+  width: max-content; /* Se adapta al contenido hasta el maxWidth */
+  min-width: 200px;
+  pointer-events: auto; /* Reactivar puntero para seleccionar texto si se quiere */
+}
+
+.it-pop-inner {
+  display: block;
+  background: #111827;
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  text-align: start;
+  line-height: 1.35;
+}
+
+/* Flecha */
+.it-arrow {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #111827;
+  transform: rotate(45deg);
+}
+
+/* --- LÓGICA DE POSICIONAMIENTO CON TRANSFORM --- */
+
+/* TOP: El contenedor está en el botón. Movemos el tooltip -100% hacia arriba */
+.it--top {
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+.it--top .it-arrow {
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* BOTTOM: Movemos el tooltip hacia abajo del alto del botón */
+.it--bottom {
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, calc(100% + 10px));
+}
+.it--bottom .it-arrow {
+  left: 50%;
+  top: -5px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* LEFT */
+.it--left {
+  top: 50%;
+  left: 0;
+  transform: translate(calc(-100% - 10px), -50%);
+}
+.it--left .it-arrow {
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* RIGHT */
+.it--right {
+  top: 50%;
+  right: 0;
+  transform: translate(calc(100% + 10px), -50%);
+}
+.it--right .it-arrow {
+  left: -5px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* --- RESPONSIVE --- */
+
+@media (max-width: 768px) {
+  .it-pop-inner {
+    white-space: normal;
+    word-break: break-word;
+    font-size: 13px;
+    margin-right: 135px;
+  }
+}
+
+@media (max-width: 480px) {
+  .it-pop {
+    /* En móvil forzamos que se centre un poco diferente si se sale de pantalla */
+    min-width: 180px;
+  }
+  
+  /* Ajuste simple para móviles:
+     Si es TOP/BOTTOM en móvil, intentamos alinearlo a la derecha si está muy al borde */
+  .it--top, .it--bottom {
+     left: 50%; /* Mantener centrado relativo al botón */
+     /* Nota: Para un ajuste perfecto en móvil se requiere JS complejo (Popper.js),
+        pero con max-width y wrapping suele bastar */
+  }
+}
