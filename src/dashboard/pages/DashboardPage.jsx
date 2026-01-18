@@ -40,6 +40,18 @@ function fmtSatVersion(iso) {
   });
 }
 
+// IDs de roles
+const ROLE_IDS = {
+  VIEWER: "5113b807-e6ff-4c09-806a-e24c5df418a5",
+  EDITOR: "211fd472-faa1-423e-b309-9e8fd6ee8c93",
+};
+
+// Helper para verificar si el usuario es viewer o editor
+function isViewerOrEditor(rolId) {
+  if (!rolId) return false;
+  return rolId === ROLE_IDS.VIEWER || rolId === ROLE_IDS.EDITOR;
+}
+
 export default function DashboardPage() {
   const {
     me,
@@ -90,6 +102,10 @@ export default function DashboardPage() {
 
   const myGroups = Array.isArray(me?.grupos) ? me.grupos : [];
   const hasGroups = myGroups.length > 0;
+
+  // Verificar si es viewer o editor sin grupos (debe ocultar acciones de plan/excedentes)
+  const isViewerOrEditorRole = isViewerOrEditor(me?.rol_id);
+  const shouldHidePlanActions = !hasGroups && isViewerOrEditorRole;
 
   const gruposKey = useMemo(() => {
     return [...myGroups].sort((a, b) => a.localeCompare(b)).join(",");
@@ -312,7 +328,7 @@ export default function DashboardPage() {
          ============================ */}
       {!hasGroups && (
         <>
-          {!overLimit && isFreePlan && (
+          {!overLimit && isFreePlan && !shouldHidePlanActions && (
             <div className="ax-alert ax-alert--info">
               <div className="ax-alert-content">
                 <div className="ax-alert-title">
@@ -342,7 +358,7 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {overLimit && (
+          {overLimit && !shouldHidePlanActions && (
             <div className="ax-alert ax-alert--warn">
               <div className="ax-alert-content">
                 <div className="ax-alert-title">
@@ -1014,7 +1030,7 @@ export default function DashboardPage() {
       )}
 
       {/* Modals */}
-      {!hasGroups && (
+      {!hasGroups && !shouldHidePlanActions && (
         <ExcedentesModal
           open={excedentesOpen}
           onClose={() => setExcedentesOpen(false)}
