@@ -1,3 +1,4 @@
+// src/dashboard/utils/api.js
 import config from "./config";
 import { useAuth } from "../context/AuthContext"; // para componentes
 // Para módulos no-React, exporta createClient(baseURL, token)
