@@ -53,8 +53,8 @@ function rolIdToName(rolId) {
   switch (rolId) {
     case "5412add3-0078-45fb-a1cd-5b85fdd9b3e3":
       return "Admin";
-    //case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
-      //return "Editor";
+    case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
+      return "Editor";
     case "5113b807-e6ff-4c09-806a-e24c5df418a5":
       return "Viewer";
     default:
@@ -95,7 +95,7 @@ const getBearerToken = () =>
 // Roles (Label -> ID) para el SELECT y payload
 const ROLE_IDS = {
   ADMIN: "5412add3-0078-45fb-a1cd-5b85fdd9b3e3",
-  //EDITOR: "211fd472-faa1-423e-b309-9e8fd6ee8c93",
+  EDITOR: "211fd472-faa1-423e-b309-9e8fd6ee8c93",
   VIEWER: "5113b807-e6ff-4c09-806a-e24c5df418a5",
 };
 
