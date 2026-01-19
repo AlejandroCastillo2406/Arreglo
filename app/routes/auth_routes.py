@@ -169,6 +169,13 @@ async def get_me(
         if current_user.rol
         else []
     )
+
+    if current_user.rol and (current_user.rol.nombre or "").strip().lower() == "editor":
+        pantallas = [
+            p
+            for p in pantallas
+            if str(p).strip().upper() != "RFC Y GESTION"
+        ]
     grupos = []
     if (
         current_user.rol
