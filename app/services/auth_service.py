@@ -359,12 +359,35 @@ class AuthService:
             )
             
             self.db.add(usuario)
+            self.db.flush()  # Flush para obtener el ID del usuario
+            self.db.refresh(usuario)
+            
+            # Asignar grupos si se proporcionaron
+            if request.grupos and len(request.grupos) > 0:
+                from app.models.grupo import Grupo
+                grupos_validos = {
+                    g.nombre for g in self.db.query(Grupo).filter(
+                        Grupo.tenant_id == tenant_id
+                    ).all()
+                }
+                grupos_normalizados = []
+                for g in request.grupos:
+                    g_norm = g.strip()
+                    if g_norm not in grupos_validos:
+                        logger.warning(
+                            f"Grupo '{g_norm}' no existe en tenant {tenant_id}, "
+                            f"ignorándolo al crear usuario {usuario.email}"
+                        )
+                        continue
+                    grupos_normalizados.append(g_norm)
+                usuario.grupos = sorted(set(grupos_normalizados))
+            
             self.db.commit()
             self.db.refresh(usuario)
             
             logger.info(
                 f"Usuario {usuario.email} creado exitosamente para tenant {tenant_id} "
-                f"por usuario {created_by} (rol_id: {rol_id})"
+                f"por usuario {created_by} (rol_id: {rol_id}, grupos: {usuario.grupos})"
             )
             try:
                 token_verificacion = self._generar_token_verificacion_email(usuario.id, usuario.email)

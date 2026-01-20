@@ -81,6 +81,7 @@ class CreateUserRequest(BaseModel):
     telefono: Optional[str] = Field(None, max_length=20, description="Teléfono del usuario")
     rol_id: Optional[uuid.UUID] = Field(None, description="ID del rol a asignar (opcional, por defecto 'viewer')")
     tipo_persona: Optional[str] = Field(None, description="Tipo de persona: física o moral")
+    grupos: Optional[List[str]] = Field(None, description="Lista de nombres de grupos a asignar al usuario")
     
     class Config:
         json_schema_extra = {
@@ -90,7 +91,8 @@ class CreateUserRequest(BaseModel):
                 "nombre": "Juan",
                 "apellidos": "Pérez López",
                 "telefono": "+52 555 1234567",
-                "rol_id": "550e8400-e29b-41d4-a716-446655440000"
+                "rol_id": "550e8400-e29b-41d4-a716-446655440000",
+                "grupos": ["VIP", "Clientes"]
             }
         }
 #agregue esto
