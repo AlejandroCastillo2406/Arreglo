@@ -174,7 +174,12 @@ export default function UsuariosPage() {
     password2: "",
     roleKey: "VIEWER",
     estado: "activo",
+    grupos: [], // Array de nombres de grupos seleccionados
   });
+
+  // Wizard states (solo para crear usuario)
+  const [wizardStep, setWizardStep] = useState(1); // 1: Info básica, 2: Credenciales, 3: Rol y grupos
+  const totalWizardSteps = 3;
 
   // Carrusel de grupos por usuario (por id o email)
   const [groupIndices, setGroupIndices] = useState({});
@@ -184,6 +189,7 @@ export default function UsuariosPage() {
   const [targetUser, setTargetUser] = useState(null);
   const [assignSelection, setAssignSelection] = useState([]);
   const [savingAssignment, setSavingAssignment] = useState(false);
+  const [isAssignModalForNewUser, setIsAssignModalForNewUser] = useState(false); // Para saber si es desde el wizard
 
   // Crear grupo inline dentro del modal asignar
   const [newGroupName, setNewGroupName] = useState("");
@@ -225,6 +231,7 @@ export default function UsuariosPage() {
     setUpdateError("");
     setFormErrors({});
     setShowPassword(false);
+    setWizardStep(1); // Resetear al paso 1
     setForm({
       nombre: "",
       apellidos: "",
@@ -234,6 +241,7 @@ export default function UsuariosPage() {
       password2: "",
       roleKey: "VIEWER",
       estado: "activo",
+      grupos: [],
     });
     setIsCreateOpen(true);
   };
@@ -286,30 +294,48 @@ export default function UsuariosPage() {
   const closeCreateModal = () => {
     if (creating || updating) return;
     setIsCreateOpen(false);
+    setWizardStep(1); // Resetear wizard al cerrar
+    setIsAssignModalForNewUser(false); // Resetear estado del modal de grupos
   };
 
-  const validateCreate = () => {
+  // Validaciones por paso del wizard
+  const validateStep1 = () => {
     const e = {};
     const nombre = (form.nombre || "").trim();
     const apellidos = (form.apellidos || "").trim();
-    const email = (form.email || "").trim();
     const telefono = (form.telefono || "").trim();
-    const password = form.password || "";
-    const password2 = form.password2 || "";
-    const roleKey = form.roleKey;
 
     if (!nombre) e.nombre = "El nombre es obligatorio.";
     if (!apellidos) e.apellidos = "Los apellidos son obligatorios.";
+    
+    if (!telefono) {
+      e.telefono = "El teléfono es obligatorio.";
+    } else {
+      // Remover espacios, guiones, paréntesis y otros caracteres especiales para contar solo dígitos
+      const telefonoLimpio = telefono.replace(/\D/g, "");
+      if (telefonoLimpio.length !== 10) {
+        e.telefono = "El teléfono debe tener exactamente 10 dígitos.";
+      } else if (!/^\d{10}$/.test(telefonoLimpio)) {
+        e.telefono = "El teléfono solo debe contener números.";
+      }
+    }
 
-    if (!email) e.email = "El correo es obligatorio.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      e.email = "Correo inválido.";
+    setFormErrors(e);
+    return Object.keys(e).length === 0;
+  };
 
-    if (!telefono) e.telefono = "El teléfono es obligatorio.";
-    else if (!/^[+0-9()\-\s]{7,20}$/.test(telefono))
-      e.telefono = "Teléfono inválido (usa números, espacios y +).";
-
+  const validateStep2 = () => {
+    const e = {};
+    const email = (form.email || "").trim();
+    const password = form.password || "";
+    const password2 = form.password2 || "";
     const rules = userPasswordRules(password);
+
+    if (!email) {
+      e.email = "El correo es obligatorio.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      e.email = "Correo inválido.";
+    }
 
     if (!password) e.password = "La contraseña es obligatoria.";
     else if (!rules.len)
@@ -324,10 +350,22 @@ export default function UsuariosPage() {
     else if (password !== password2)
       e.password2 = "Las contraseñas no coinciden.";
 
+    setFormErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const validateStep3 = () => {
+    const e = {};
+    const roleKey = form.roleKey;
+
     if (!roleKey || !ROLE_IDS[roleKey]) e.roleKey = "Selecciona un rol válido.";
 
     setFormErrors(e);
     return Object.keys(e).length === 0;
+  };
+
+  const validateCreate = () => {
+    return validateStep1() && validateStep2() && validateStep3();
   };
 
   const validateEdit = () => {
@@ -338,9 +376,18 @@ export default function UsuariosPage() {
    
 
     if (!nombre) e.nombre = "El nombre es obligatorio.";
-    if (!telefono) e.telefono = "El teléfono es obligatorio.";
-    else if (!/^[+0-9()\-\s]{7,20}$/.test(telefono))
-      e.telefono = "Teléfono inválido (usa números, espacios y +).";
+    
+    if (!telefono) {
+      e.telefono = "El teléfono es obligatorio.";
+    } else {
+      // Remover espacios, guiones, paréntesis y otros caracteres especiales para contar solo dígitos
+      const telefonoLimpio = telefono.replace(/\D/g, "");
+      if (telefonoLimpio.length !== 10) {
+        e.telefono = "El teléfono debe tener exactamente 10 dígitos.";
+      } else if (!/^\d{10}$/.test(telefonoLimpio)) {
+        e.telefono = "El teléfono solo debe contener números.";
+      }
+    }
 
     if (!roleKey || !ROLE_IDS[roleKey]) e.roleKey = "Selecciona un rol válido.";
     const estado = (form.estado || "").toLowerCase();
@@ -350,25 +397,53 @@ export default function UsuariosPage() {
     return Object.keys(e).length === 0;
   };
 
+  const handleNextStep = () => {
+    if (wizardStep === 1) {
+      if (!validateStep1()) return;
+      setWizardStep(2);
+    } else if (wizardStep === 2) {
+      if (!validateStep2()) return;
+      setWizardStep(3);
+    }
+  };
+
+  const handlePreviousStep = () => {
+    if (wizardStep > 1) {
+      setWizardStep(wizardStep - 1);
+    }
+  };
+
   const handleCreateUser = async (ev) => {
     ev?.preventDefault?.();
-    if (!validateCreate()) return;
+    if (wizardStep < totalWizardSteps) {
+      // Si no estamos en el último paso, avanzar
+      handleNextStep();
+      return;
+    }
+
+    // Validar paso 3 antes de crear
+    if (!validateStep3()) return;
 
     setCreating(true);
     setCreateError("");
 
     try {
+      // Limpiar teléfono (solo números) antes de enviar
+      const telefonoLimpio = (form.telefono || "").replace(/\D/g, "");
+
       const payload = {
         nombre: form.nombre.trim(),
         apellidos: form.apellidos.trim(),
         email: form.email.trim(),
-        telefono: form.telefono.trim(),
+        telefono: telefonoLimpio,
         password: form.password,
         rol_id: ROLE_IDS[form.roleKey],
+        grupos: form.grupos || [], // Incluir grupos
       };
 
       await createUser(payload);
       setIsCreateOpen(false);
+      setWizardStep(1); // Resetear wizard
     } catch (err) {
       setCreateError(
         (err?.message || "No se pudo crear el usuario.").toString()
@@ -425,6 +500,7 @@ export default function UsuariosPage() {
       email: u.email || "—",
     });
     setAssignSelection(currentGroups);
+    setIsAssignModalForNewUser(false); // No es para nuevo usuario
     setIsAssignModalOpen(true);
 
     setNewGroupName("");
@@ -435,6 +511,17 @@ export default function UsuariosPage() {
     setAssignSelection((prev) => {
       if (prev.includes(groupName)) return prev.filter((g) => g !== groupName);
       return [...prev, groupName];
+    });
+  };
+
+  // Para el wizard de crear usuario
+  const toggleGrupoForNewUser = (groupName) => {
+    setForm((prev) => {
+      const currentGrupos = prev.grupos || [];
+      const newGrupos = currentGrupos.includes(groupName)
+        ? currentGrupos.filter((g) => g !== groupName)
+        : [...currentGrupos, groupName];
+      return { ...prev, grupos: newGrupos };
     });
   };
 
@@ -470,12 +557,19 @@ export default function UsuariosPage() {
   };
 
   const handleSaveAssignments = async () => {
-    if (!targetUser?.id) return;
-
     setSavingAssignment(true);
     try {
-      await assignGroupsToUser(targetUser.id, assignSelection);
-      setIsAssignModalOpen(false);
+      if (isAssignModalForNewUser) {
+        // Si es para un nuevo usuario (desde el wizard), solo actualizar el estado del formulario
+        setForm((prev) => ({ ...prev, grupos: assignSelection }));
+        setIsAssignModalOpen(false);
+        setIsAssignModalForNewUser(false);
+      } else {
+        // Si es para un usuario existente, hacer el PUT al servidor
+        if (!targetUser?.id) return;
+        await assignGroupsToUser(targetUser.id, assignSelection);
+        setIsAssignModalOpen(false);
+      }
     } catch (e) {
       console.error(e);
       alert(`Error al asignar grupos: ${e.message}`);
@@ -827,6 +921,7 @@ export default function UsuariosPage() {
 
           <form onSubmit={modalMode === "edit" ? handleUpdateUser : handleCreateUser}>
             <div className="rf-modal-body">
+              {/* Errores */}
               {modalMode === "edit" ? (
                 updateError ? (
                   <div className="ax-error" style={{ marginBottom: 10 }}>
@@ -834,201 +929,308 @@ export default function UsuariosPage() {
                   </div>
                 ) : null
               ) : createError ? (
-  <div
-    className={
-      isLimitUsersError(createError)
-        ? "ax-limit-banner"
-        : "ax-error"
-    }
-    style={{ marginBottom: 10 }}
-  >
-    {createError}
-  </div>
-) : null}
-
-
-{modalMode === "edit" ? (
-  <div className="ax-control">
-    <label className="ax-label">Estado</label>
-    <select
-      className="ax-input"
-      value={form.estado}
-      onChange={(e) => setField("estado", e.target.value)}
-    >
-      <option value="activo">Activo</option>
-      <option value="inactivo">Inactivo</option>
-    </select>
-
-    {formErrors.estado ? (
-      <div className="ax-help ax-help--error">{formErrors.estado}</div>
-    ) : null}
-  </div>
-) : null}
-
-
-              <div className="ax-control">
-                <label className="ax-label">Nombre</label>
-                <input
-                  className="ax-input"
-                  placeholder="Ej. Juan"
-                  value={form.nombre}
-                  onChange={(e) => setField("nombre", e.target.value)}
-                  autoFocus
-                />
-                {formErrors.nombre ? (
-                  <div className="ax-help ax-help--error">{formErrors.nombre}</div>
-                ) : null}
-              </div>
-
-            {modalMode === "create" ? (
-  <>
-    <div className="ax-control">
-      <label className="ax-label">Apellidos</label>
-      <input
-        className="ax-input"
-        placeholder="Ej. Pérez López"
-        value={form.apellidos}
-        onChange={(e) => setField("apellidos", e.target.value)}
-      />
-      {formErrors.apellidos ? (
-        <div className="ax-help ax-help--error">{formErrors.apellidos}</div>
-      ) : null}
-    </div>
-  </>
-) : null}
-
-<div className="ax-control">
-  <label className="ax-label">Teléfono</label>
-  <input
-    className="ax-input"
-    placeholder="+52 555 1234567"
-    value={form.telefono}
-    onChange={(e) => setField("telefono", e.target.value)}
-  />
-  {formErrors.telefono ? (
-    <div className="ax-help ax-help--error">{formErrors.telefono}</div>
-  ) : null}
-</div>
-
-{modalMode === "create" ? (
-  <>
-    <div className="ax-control">
-      <label className="ax-label">Correo</label>
-      <input
-        className="ax-input"
-        placeholder="empleado@empresa.com"
-        value={form.email}
-        onChange={(e) => setField("email", e.target.value)}
-      />
-      {formErrors.email ? (
-        <div className="ax-help ax-help--error">{formErrors.email}</div>
-      ) : null}
-    </div>
-  </>
-) : null}
-
-
-              {/* <div className="ax-control">
-                <label className="ax-label">Teléfono</label>
-                <input
-                  className="ax-input"
-                  placeholder="+52 555 1234567"
-                  value={form.telefono}
-                  onChange={(e) => setField("telefono", e.target.value)}
-                />
-                {formErrors.telefono ? (
-                  <div className="ax-help ax-help--error">{formErrors.telefono}</div>
-                ) : null}
-              </div> */}
-
-              {modalMode === "create" ? (
-                <>
-                  <div className="ax-control">
-                    <label className="ax-label">Contraseña</label>
-                    <div className="ax-input-wrap">
-                      <input
-                        className={`ax-input ${formErrors.password ? "ax-input--error" : ""}`}
-                        type={showPassword ? "text" : "password"}
-                        placeholder={`Mín. ${MIN_USER_PASSWORD_LENGTH} caracteres`}
-                        value={form.password}
-                        onChange={(e) => setField("password", e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="ax-pass-toggle"
-                        onClick={() => setShowPassword((p) => !p)}
-                        aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                        title={showPassword ? "Ocultar" : "Mostrar"}
-                      >
-                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                      </button>
-                    </div>
-                    {formErrors.password ? (
-                      <div className="ax-help ax-help--error">{formErrors.password}</div>
-                    ) : null}
-                  </div>
-
-                  <div className="ax-control">
-                    <label className="ax-label">Confirmar contraseña</label>
-                    <div className="ax-input-wrap">
-                      <input
-                        className={`ax-input ${formErrors.password2 ? "ax-input--error" : ""}`}
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Repite la contraseña"
-                        value={form.password2}
-                        onChange={(e) => setField("password2", e.target.value)}
-                      />
-                    </div>
-                    {formErrors.password2 ? (
-                      <div className="ax-help ax-help--error">{formErrors.password2}</div>
-                    ) : null}
-                  </div>
-
-                  {(() => {
-                    const rules = userPasswordRules(form.password || "");
-                    const pwMatch =
-                      (form.password || "").trim().length > 0 &&
-                      (form.password2 || "").trim().length > 0 &&
-                      form.password === form.password2;
-
-                    return (
-                      <div className="ax-pw-box" style={{ marginTop: 10 }}>
-                        <div className="ax-pw-title">
-                          <span className="ax-pw-title-ic">
-                            <ShieldCheck size={16} />
-                          </span>
-                          Requisitos de contraseña
-                        </div>
-
-                        <div className="ax-pw-rules">
-                          <RuleDot ok={rules.len} label={`Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres`} />
-                          <RuleDot ok={rules.upper} label="Una mayúscula" />
-                          <RuleDot ok={rules.lower} label="Una minúscula" />
-                          <RuleDot ok={rules.number} label="Un número" />
-                          <RuleDot ok={rules.special} label="Un carácter especial" />
-                          <RuleDot ok={pwMatch} label="Coinciden" />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </>
+                <div
+                  className={
+                    isLimitUsersError(createError)
+                      ? "ax-limit-banner"
+                      : "ax-error"
+                  }
+                  style={{ marginBottom: 10 }}
+                >
+                  {createError}
+                </div>
               ) : null}
 
-              <div className="ax-control">
-                <label className="ax-label">Rol</label>
-                <select
-                  className="ax-input"
-                  value={form.roleKey}
-                  onChange={(e) => setField("roleKey", e.target.value)}
-                >
-                  <option value="ADMIN">ADMIN</option>
-                  {/*{<option value="EDITOR">EDITOR</option>}*/}
-                  <option value="VIEWER">VIEWER</option>
-                </select>
-                {formErrors.roleKey ? (
-                  <div className="ax-help ax-help--error">{formErrors.roleKey}</div>
-                ) : null}
-              </div>
+              {/* Wizard para crear usuario */}
+              {modalMode === "create" ? (
+                <>
+                  {/* Indicador de pasos */}
+                  <div className="rf-wizard-steps" style={{ marginBottom: 24 }}>
+                    {[1, 2, 3].map((step) => (
+                      <div
+                        key={step}
+                        className={`rf-wizard-step ${wizardStep >= step ? "rf-wizard-step--active" : ""} ${wizardStep === step ? "rf-wizard-step--current" : ""}`}
+                      >
+                        <div className="rf-wizard-step-number">{step}</div>
+                        <div className="rf-wizard-step-label">
+                          {step === 1 ? "Información" : step === 2 ? "Credenciales" : "Rol y Grupos"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Paso 1: Información básica */}
+                  {wizardStep === 1 && (
+                    <>
+                      <div className="ax-control">
+                        <label className="ax-label">Nombre</label>
+                        <input
+                          className="ax-input"
+                          placeholder="Ej. Juan"
+                          value={form.nombre}
+                          onChange={(e) => setField("nombre", e.target.value)}
+                          autoFocus
+                        />
+                        {formErrors.nombre ? (
+                          <div className="ax-help ax-help--error">{formErrors.nombre}</div>
+                        ) : null}
+                      </div>
+
+                      <div className="ax-control">
+                        <label className="ax-label">Apellidos</label>
+                        <input
+                          className="ax-input"
+                          placeholder="Ej. Pérez López"
+                          value={form.apellidos}
+                          onChange={(e) => setField("apellidos", e.target.value)}
+                        />
+                        {formErrors.apellidos ? (
+                          <div className="ax-help ax-help--error">{formErrors.apellidos}</div>
+                        ) : null}
+                      </div>
+
+                      <div className="ax-control">
+                        <label className="ax-label">Teléfono</label>
+                        <input
+                          className="ax-input"
+                          placeholder="+52 555 1234567"
+                          value={form.telefono}
+                          onChange={(e) => setField("telefono", e.target.value)}
+                        />
+                        {formErrors.telefono ? (
+                          <div className="ax-help ax-help--error">{formErrors.telefono}</div>
+                        ) : null}
+                      </div>
+                    </>
+                  )}
+
+                  {/* Paso 2: Credenciales (Correo y Contraseña) */}
+                  {wizardStep === 2 && (
+                    <>
+                      <div className="ax-control">
+                        <label className="ax-label">Correo</label>
+                        <input
+                          className="ax-input"
+                          placeholder="empleado@empresa.com"
+                          value={form.email}
+                          onChange={(e) => setField("email", e.target.value)}
+                          autoFocus
+                        />
+                        {formErrors.email ? (
+                          <div className="ax-help ax-help--error">{formErrors.email}</div>
+                        ) : null}
+                      </div>
+
+                      <div className="ax-control">
+                        <label className="ax-label">Contraseña</label>
+                        <div className="ax-input-wrap">
+                          <input
+                            className={`ax-input ${formErrors.password ? "ax-input--error" : ""}`}
+                            type={showPassword ? "text" : "password"}
+                            placeholder={`Mín. ${MIN_USER_PASSWORD_LENGTH} caracteres`}
+                            value={form.password}
+                            onChange={(e) => setField("password", e.target.value)}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            className="ax-pass-toggle"
+                            onClick={() => setShowPassword((p) => !p)}
+                            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                            title={showPassword ? "Ocultar" : "Mostrar"}
+                          >
+                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                          </button>
+                        </div>
+                        {formErrors.password ? (
+                          <div className="ax-help ax-help--error">{formErrors.password}</div>
+                        ) : null}
+                      </div>
+
+                      <div className="ax-control">
+                        <label className="ax-label">Confirmar contraseña</label>
+                        <div className="ax-input-wrap">
+                          <input
+                            className={`ax-input ${formErrors.password2 ? "ax-input--error" : ""}`}
+                            type={showPassword ? "text" : "password"}
+                            placeholder="Repite la contraseña"
+                            value={form.password2}
+                            onChange={(e) => setField("password2", e.target.value)}
+                          />
+                        </div>
+                        {formErrors.password2 ? (
+                          <div className="ax-help ax-help--error">{formErrors.password2}</div>
+                        ) : null}
+                      </div>
+
+                      {(() => {
+                        const rules = userPasswordRules(form.password || "");
+                        const pwMatch =
+                          (form.password || "").trim().length > 0 &&
+                          (form.password2 || "").trim().length > 0 &&
+                          form.password === form.password2;
+
+                        return (
+                          <div className="ax-pw-box" style={{ marginTop: 10 }}>
+                            <div className="ax-pw-title">
+                              <span className="ax-pw-title-ic">
+                                <ShieldCheck size={16} />
+                              </span>
+                              Requisitos de contraseña
+                            </div>
+
+                            <div className="ax-pw-rules">
+                              <RuleDot ok={rules.len} label={`Mínimo ${MIN_USER_PASSWORD_LENGTH} caracteres`} />
+                              <RuleDot ok={rules.upper} label="Una mayúscula" />
+                              <RuleDot ok={rules.lower} label="Una minúscula" />
+                              <RuleDot ok={rules.number} label="Un número" />
+                              <RuleDot ok={rules.special} label="Un carácter especial" />
+                              <RuleDot ok={pwMatch} label="Coinciden" />
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+
+                  {/* Paso 3: Rol y Grupos */}
+                  {wizardStep === 3 && (
+                    <>
+                      <div className="ax-control">
+                        <label className="ax-label">Rol</label>
+                        <select
+                          className="ax-input"
+                          value={form.roleKey}
+                          onChange={(e) => setField("roleKey", e.target.value)}
+                          autoFocus
+                        >
+                          <option value="ADMIN">ADMIN</option>
+                          <option value="EDITOR">EDITOR</option>
+                          <option value="VIEWER">VIEWER</option>
+                        </select>
+                        {formErrors.roleKey ? (
+                          <div className="ax-help ax-help--error">{formErrors.roleKey}</div>
+                        ) : null}
+                      </div>
+
+                      <div className="ax-control">
+                        <label className="ax-label">Grupos (opcional)</label>
+                        <div className="rf-group-cell rf-group-cell--modal">
+                          <div className="rf-carousel-top">
+                            {form.grupos && form.grupos.length > 0 ? (
+                              <span className="rf-carousel-text">
+                                {(() => {
+                                  const currentIndex = groupIndices["__new_user__"] || 0;
+                                  const safeIndex = currentIndex < form.grupos.length ? currentIndex : 0;
+                                  return form.grupos[safeIndex];
+                                })()}
+                              </span>
+                            ) : (
+                              <span className="rf-no-group">Sin grupo</span>
+                            )}
+
+                            {form.grupos && form.grupos.length > 1 && (
+                              <button
+                                className="rf-carousel-arrow"
+                                disabled={form.grupos.length <= 1}
+                                onClick={() => {
+                                  const currentIndex = groupIndices["__new_user__"] || 0;
+                                  const nextIndex = (currentIndex + 1) % form.grupos.length;
+                                  setGroupIndices((prev) => ({ ...prev, "__new_user__": nextIndex }));
+                                }}
+                                title="Ver siguiente grupo"
+                                type="button"
+                              >
+                                ›
+                              </button>
+                            )}
+                          </div>
+
+                          <button
+                            className="rf-assign-trigger"
+                            onClick={() => {
+                              // Inicializar con los grupos ya seleccionados
+                              setAssignSelection(form.grupos || []);
+                              setTargetUser({
+                                id: null, // No hay ID aún porque el usuario no existe
+                                name: `${form.nombre} ${form.apellidos}`.trim() || form.nombre || "Nuevo usuario",
+                                email: form.email || "—",
+                              });
+                              setIsAssignModalForNewUser(true);
+                              setIsAssignModalOpen(true);
+                            }}
+                            type="button"
+                          >
+                            Asignar grupos
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                /* Formulario de edición (sin wizard) */
+                <>
+                  <div className="ax-control">
+                    <label className="ax-label">Estado</label>
+                    <select
+                      className="ax-input"
+                      value={form.estado}
+                      onChange={(e) => setField("estado", e.target.value)}
+                    >
+                      <option value="activo">Activo</option>
+                      <option value="inactivo">Inactivo</option>
+                    </select>
+
+                    {formErrors.estado ? (
+                      <div className="ax-help ax-help--error">{formErrors.estado}</div>
+                    ) : null}
+                  </div>
+
+                  <div className="ax-control">
+                    <label className="ax-label">Nombre</label>
+                    <input
+                      className="ax-input"
+                      placeholder="Ej. Juan"
+                      value={form.nombre}
+                      onChange={(e) => setField("nombre", e.target.value)}
+                      autoFocus
+                    />
+                    {formErrors.nombre ? (
+                      <div className="ax-help ax-help--error">{formErrors.nombre}</div>
+                    ) : null}
+                  </div>
+
+                  <div className="ax-control">
+                    <label className="ax-label">Teléfono</label>
+                    <input
+                      className="ax-input"
+                      placeholder="+52 555 1234567"
+                      value={form.telefono}
+                      onChange={(e) => setField("telefono", e.target.value)}
+                    />
+                    {formErrors.telefono ? (
+                      <div className="ax-help ax-help--error">{formErrors.telefono}</div>
+                    ) : null}
+                  </div>
+
+                  <div className="ax-control">
+                    <label className="ax-label">Rol</label>
+                    <select
+                      className="ax-input"
+                      value={form.roleKey}
+                      onChange={(e) => setField("roleKey", e.target.value)}
+                    >
+                      <option value="ADMIN">ADMIN</option>
+                      <option value="EDITOR">EDITOR</option>
+                      <option value="VIEWER">VIEWER</option>
+                    </select>
+                    {formErrors.roleKey ? (
+                      <div className="ax-help ax-help--error">{formErrors.roleKey}</div>
+                    ) : null}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="ax-modal-foot">
@@ -1041,6 +1243,17 @@ export default function UsuariosPage() {
                 Cancelar
               </button>
 
+              {modalMode === "create" && wizardStep > 1 && (
+                <button
+                  className="ax-btn ax-btn--ghost"
+                  type="button"
+                  onClick={handlePreviousStep}
+                  disabled={creating}
+                >
+                  Anterior
+                </button>
+              )}
+
               <button
                 className="ax-btn ax-btn--primary"
                 type="submit"
@@ -1050,6 +1263,8 @@ export default function UsuariosPage() {
                   ? updating
                     ? "Guardando..."
                     : "Guardar cambios"
+                  : wizardStep < totalWizardSteps
+                  ? "Siguiente"
                   : creating
                   ? "Creando..."
                   : "Crear usuario"}
@@ -1060,18 +1275,28 @@ export default function UsuariosPage() {
       </div>
 
       {/* MODAL: ASIGNAR GRUPOS */}
-      <div className={`ax-modal ${isAssignModalOpen ? "ax-modal--open" : ""}`}>
+      <div className={`ax-modal ${isAssignModalOpen ? "ax-modal--open" : ""}`} style={{ zIndex: isAssignModalForNewUser ? 10001 : 9999 }}>
         <div
           className="ax-modal-backdrop"
-          onClick={() => (savingAssignment ? null : setIsAssignModalOpen(false))}
+          onClick={() => {
+            if (!savingAssignment) {
+              setIsAssignModalOpen(false);
+              setIsAssignModalForNewUser(false);
+            }
+          }}
         ></div>
 
-        <div className="ax-modal-dialog" style={{ maxWidth: "500px" }}>
+        <div className="ax-modal-dialog" style={{ maxWidth: "500px", zIndex: isAssignModalForNewUser ? 10002 : 10000 }}>
           <div className="ax-modal-head">
             <div className="ax-modal-title">Asignar Grupos</div>
             <button
               className="ax-modal-close"
-              onClick={() => (savingAssignment ? null : setIsAssignModalOpen(false))}
+              onClick={() => {
+                if (!savingAssignment) {
+                  setIsAssignModalOpen(false);
+                  setIsAssignModalForNewUser(false);
+                }
+              }}
               type="button"
             >
               ×
@@ -1082,7 +1307,7 @@ export default function UsuariosPage() {
             {targetUser ? (
               <div style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                  Editando grupos para:
+                  {isAssignModalForNewUser ? "Grupos para el nuevo usuario:" : "Editando grupos para:"}
                 </div>
                 <div style={{ fontWeight: 700 }}>{targetUser.name}</div>
                 <div style={{ fontSize: 12, color: "var(--brand)" }}>
@@ -1191,7 +1416,10 @@ export default function UsuariosPage() {
             <button
               className="ax-btn ax-btn--ghost"
               type="button"
-              onClick={() => setIsAssignModalOpen(false)}
+              onClick={() => {
+                setIsAssignModalOpen(false);
+                setIsAssignModalForNewUser(false);
+              }}
               style={{ width: "auto" }}
               disabled={savingAssignment}
             >
@@ -1204,7 +1432,7 @@ export default function UsuariosPage() {
               onClick={handleSaveAssignments}
               disabled={savingAssignment}
             >
-              {savingAssignment ? "Guardando..." : "Guardar Cambios"}
+              {savingAssignment ? "Guardando..." : isAssignModalForNewUser ? "Guardar" : "Guardar Cambios"}
             </button>
           </div>
         </div>

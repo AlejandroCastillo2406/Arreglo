@@ -195,6 +195,10 @@ export default function DashboardPage() {
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [targetRfcData, setTargetRfcData] = useState(null);
   const [assignSelection, setAssignSelection] = useState([]);
+  
+  // Ordenamiento para tabla de RFCs del editor
+  const [rfcsSortField, setRfcsSortField] = useState("rfc"); // 'rfc' | 'razon_social' | 'estado_sat' | 'estado_operativo' | 'fecha_ultima_actualizacion'
+  const [rfcsSortDir, setRfcsSortDir] = useState("asc"); // 'asc' | 'desc'
   const [savingAssignment, setSavingAssignment] = useState(false);
   const [rfcsOpenGroups, setRfcsOpenGroups] = useState({});
 
@@ -337,9 +341,73 @@ export default function DashboardPage() {
     });
   }, [grupos]);
 
+  // Ordenamiento de RFCs para editor
+  const sortedRfcsRows = useMemo(() => {
+    const copy = [...(rfcsRows || [])];
+    const dirFactor = rfcsSortDir === "asc" ? 1 : -1;
+
+    return copy.sort((a, b) => {
+      let va, vb;
+
+      if (rfcsSortField === "rfc") {
+        va = (a.rfc || "").toString().toUpperCase();
+        vb = (b.rfc || "").toString().toUpperCase();
+        return va.localeCompare(vb, "es") * dirFactor;
+      }
+
+      if (rfcsSortField === "razon_social") {
+        va = (a.razon_social || "").toString();
+        vb = (b.razon_social || "").toString();
+        return va.localeCompare(vb, "es") * dirFactor;
+      }
+
+      if (rfcsSortField === "estado_sat") {
+        va = (a.estado_sat || "").toString();
+        vb = (b.estado_sat || "").toString();
+        return va.localeCompare(vb, "es") * dirFactor;
+      }
+
+      if (rfcsSortField === "estado_operativo") {
+        va = (a.estado_operativo || "").toString();
+        vb = (b.estado_operativo || "").toString();
+        return va.localeCompare(vb, "es") * dirFactor;
+      }
+
+      // rfcsSortField === 'fecha_ultima_actualizacion'
+      va = a.fecha_ultima_actualizacion || "";
+      vb = b.fecha_ultima_actualizacion || "";
+
+      const da = va ? new Date(va) : null;
+      const db = vb ? new Date(vb) : null;
+
+      if (da && !isNaN(da) && db && !isNaN(db)) {
+        return (da.getTime() - db.getTime()) * dirFactor;
+      }
+      return va.toString().localeCompare(vb.toString(), "es") * dirFactor;
+    });
+  }, [rfcsRows, rfcsSortField, rfcsSortDir]);
+
+  const handleRfcsSort = (field) => {
+    setRfcsSortField((prevField) => {
+      if (prevField === field) {
+        setRfcsSortDir((prevDir) => (prevDir === "asc" ? "desc" : "asc"));
+        return prevField;
+      }
+      setRfcsSortDir("asc");
+      return field;
+    });
+  };
+
+  const renderRfcsSortIcon = (field) => {
+    if (field !== rfcsSortField) return <span className="ax-th-sort-icon">↕</span>;
+    return (
+      <span className="ax-th-sort-icon">{rfcsSortDir === "asc" ? "↑" : "↓"}</span>
+    );
+  };
+
   // Agrupar RFCs por grupos para EDITOR (solo si tiene grupos asignados)
   const rfcsGroupedByGroup = useMemo(() => {
-    if (!isEditorRole || !rfcsRows.length) return [];
+    if (!isEditorRole || !sortedRfcsRows.length) return [];
     
     // Si no tiene grupos asignados, retornar vacío para mostrar tabla completa
     if (!myGroups.length) return [];
@@ -348,7 +416,7 @@ export default function DashboardPage() {
     const userGroupsNormalized = myGroups.map(g => toTitleCase(g));
     const grouped = new Map();
 
-    rfcsRows.forEach((row) => {
+    sortedRfcsRows.forEach((row) => {
       const grupos = getGroupsOfRow(row);
       const gruposDelUsuario = grupos.filter(g => userGroupsNormalized.includes(g));
       
@@ -368,7 +436,7 @@ export default function DashboardPage() {
     }));
     
     return result.sort((a, b) => a.grupo.localeCompare(b.grupo));
-  }, [rfcsRows, isEditorRole, myGroups]);
+  }, [sortedRfcsRows, isEditorRole, myGroups]);
 
   // Funciones para editar RFCs
   async function updateEstado(rfc, nuevoEstadoTexto) {
@@ -1551,22 +1619,115 @@ export default function DashboardPage() {
             )}
 
             {/* Si no tiene grupos asignados: tabla completa sin acordeón */}
-            {!rfcsLoading && myGroups.length === 0 && rfcsRows.length > 0 && (
+            {!rfcsLoading && myGroups.length === 0 && sortedRfcsRows.length > 0 && (
               <div className="ax-card">
                 <div className="ax-table-wrap">
                   <table className="ax-table rf-table">
                     <thead>
                       <tr>
-                        <th>RFC</th>
-                        <th>Razón social</th>
-                        <th>Estado SAT</th>
+                        <th>
+                          <button
+                            type="button"
+                            onClick={() => handleRfcsSort("rfc")}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              padding: 0,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                            }}
+                          >
+                            <span>RFC</span>
+                            {renderRfcsSortIcon("rfc")}
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            onClick={() => handleRfcsSort("razon_social")}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              padding: 0,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                            }}
+                          >
+                            <span>Razón social</span>
+                            {renderRfcsSortIcon("razon_social")}
+                          </button>
+                        </th>
+                        <th>
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 8,
+                            }}
+                          >
+                            Estado SAT
+                            <span className="ax-only-desktop">
+                              <InfoTooltip
+                                placement="bottom"
+                                content={
+                                  <div>
+                                    <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                                      ¿Qué significa?
+                                    </div>
+                                    <div>
+                                      <strong>Definitivo:</strong> el SAT confirma el
+                                      supuesto definitivo.
+                                    </div>
+                                    <div>
+                                      <strong>Presunto:</strong> aparece como presunto
+                                      hasta aclaración/desvirtuación.
+                                    </div>
+                                    <div>
+                                      <strong>Desvirtuado:</strong> se aclaró y ya no
+                                      aplica el supuesto.
+                                    </div>
+                                    <div>
+                                      <strong>Sentencia favorable:</strong>{" "}
+                                      resolución/judicial favorable al contribuyente.
+                                    </div>
+                                    <div>
+                                      <strong>No disponible:</strong> No se encontró en
+                                      la versión o no está disponible.
+                                    </div>
+                                  </div>
+                                }
+                              />
+                            </span>
+                          </span>
+                        </th>
                         <th>Estado operativo</th>
                         <th>Grupo</th>
-                        <th>Última actualización</th>
+                        <th>
+                          <button
+                            type="button"
+                            onClick={() => handleRfcsSort("fecha_ultima_actualizacion")}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              padding: 0,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                            }}
+                          >
+                            <span>Última actualización</span>
+                            {renderRfcsSortIcon("fecha_ultima_actualizacion")}
+                          </button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {rfcsRows.map((row) => {
+                      {sortedRfcsRows.map((row) => {
                         const badgeCls = satToBadge(row.estado_sat);
                         const allRowGroups = getGroupsOfRow(row);
                         const currentIndex = groupIndices[row.rfc] || 0;
@@ -1635,7 +1796,7 @@ export default function DashboardPage() {
             )}
 
             {/* Si tiene grupos asignados: mostrar con acordeón */}
-            {!rfcsLoading && myGroups.length > 0 && rfcsGroupedByGroup.length === 0 && rfcsRows.length > 0 && (
+            {!rfcsLoading && myGroups.length > 0 && rfcsGroupedByGroup.length === 0 && sortedRfcsRows.length > 0 && (
               <div style={{ padding: "40px", textAlign: "center", color: "#9ca3af" }}>
                 No hay RFCs disponibles en tus grupos asignados
               </div>
@@ -1674,12 +1835,105 @@ export default function DashboardPage() {
                               <table className="ax-table rf-table">
                                 <thead>
                                   <tr>
-                                    <th>RFC</th>
-                                    <th>Razón social</th>
-                                    <th>Estado SAT</th>
+                                    <th>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRfcsSort("rfc")}
+                                        style={{
+                                          background: "none",
+                                          border: "none",
+                                          padding: 0,
+                                          cursor: "pointer",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        <span>RFC</span>
+                                        {renderRfcsSortIcon("rfc")}
+                                      </button>
+                                    </th>
+                                    <th>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRfcsSort("razon_social")}
+                                        style={{
+                                          background: "none",
+                                          border: "none",
+                                          padding: 0,
+                                          cursor: "pointer",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        <span>Razón social</span>
+                                        {renderRfcsSortIcon("razon_social")}
+                                      </button>
+                                    </th>
+                                    <th>
+                                      <span
+                                        style={{
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: 8,
+                                        }}
+                                      >
+                                        Estado SAT
+                                        <span className="ax-only-desktop">
+                                          <InfoTooltip
+                                            placement="bottom"
+                                            content={
+                                              <div>
+                                                <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                                                  ¿Qué significa?
+                                                </div>
+                                                <div>
+                                                  <strong>Definitivo:</strong> el SAT confirma el
+                                                  supuesto definitivo.
+                                                </div>
+                                                <div>
+                                                  <strong>Presunto:</strong> aparece como presunto
+                                                  hasta aclaración/desvirtuación.
+                                                </div>
+                                                <div>
+                                                  <strong>Desvirtuado:</strong> se aclaró y ya no
+                                                  aplica el supuesto.
+                                                </div>
+                                                <div>
+                                                  <strong>Sentencia favorable:</strong>{" "}
+                                                  resolución/judicial favorable al contribuyente.
+                                                </div>
+                                                <div>
+                                                  <strong>No disponible:</strong> No se encontró en
+                                                  la versión o no está disponible.
+                                                </div>
+                                              </div>
+                                            }
+                                          />
+                                        </span>
+                                      </span>
+                                    </th>
                                     <th>Estado operativo</th>
                                     <th>Grupo</th>
-                                    <th>Última actualización</th>
+                                    <th>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRfcsSort("fecha_ultima_actualizacion")}
+                                        style={{
+                                          background: "none",
+                                          border: "none",
+                                          padding: 0,
+                                          cursor: "pointer",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        <span>Última actualización</span>
+                                        {renderRfcsSortIcon("fecha_ultima_actualizacion")}
+                                      </button>
+                                    </th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -1760,7 +2014,7 @@ export default function DashboardPage() {
             )}
 
             {/* Mensaje cuando no hay RFCs */}
-            {!rfcsLoading && rfcsRows.length === 0 && (
+            {!rfcsLoading && sortedRfcsRows.length === 0 && (
               <div style={{ padding: "40px", textAlign: "center", color: "#9ca3af" }}>
                 No hay RFCs disponibles
               </div>
@@ -2065,12 +2319,12 @@ export default function DashboardPage() {
       />
 
       {!isEditorRole && (
-        <PlanExpiredModal
-          open={planExpiredOpen}
-          planData={tenantMe}
-          onClose={() => setPlanExpiredOpen(false)}
-          //onCloseSession={logout}
-        />
+      <PlanExpiredModal
+        open={planExpiredOpen}
+        planData={tenantMe}
+        onClose={() => setPlanExpiredOpen(false)}
+        //onCloseSession={logout}
+      />
       )}
 
       {/* errors */}

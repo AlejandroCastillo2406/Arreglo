@@ -1040,17 +1040,31 @@
   margin-bottom: 20px;
 }
 
-.rf-add-rfc-group-field .rf-group-cell--modal {
-  max-width: 280px;
+/* Estilos base reutilizables para rf-group-cell en modales */
+.rf-group-cell--modal {
   width: 100%;
 }
 
-.rf-add-rfc-group-field .rf-group-cell--modal .rf-carousel-top {
+.rf-group-cell--modal .rf-carousel-top {
   width: 100%;
+}
+
+/* Específico para modal de añadir RFC */
+.rf-add-rfc-group-field .rf-group-cell--modal {
+  max-width: 280px;
 }
 
 .rf-add-rfc-group-field .rf-group-cell--modal .rf-carousel-text {
   max-width: 200px;
+}
+
+/* Específico para modal de crear usuario */
+.ax-control .rf-group-cell--modal {
+  max-width: 100px;
+}
+
+.ax-control .rf-group-cell--modal .rf-carousel-text {
+  max-width: 70px;
 }
 
 /* Mensajes de error/éxito en el modal */
@@ -1118,4 +1132,80 @@
 .rf-add-rfc-alert-close:hover {
   opacity: 1;
   background: rgba(0, 0, 0, 0.05);
+}
+
+/* Estilos para el wizard de crear usuario */
+.rf-wizard-steps {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  padding: 0 8px;
+  position: relative;
+}
+
+.rf-wizard-steps::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: var(--border, #e0e0e0);
+  z-index: 0;
+}
+
+.rf-wizard-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+}
+
+.rf-wizard-step-number {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 16px;
+  background: var(--bg-muted, #f5f5f5);
+  color: var(--text-muted, #999);
+  border: 2px solid var(--border, #e0e0e0);
+  transition: all 0.3s ease;
+}
+
+.rf-wizard-step--active .rf-wizard-step-number {
+  background: var(--brand, #0066cc);
+  color: white;
+  border-color: var(--brand, #0066cc);
+}
+
+.rf-wizard-step--current .rf-wizard-step-number {
+  background: var(--brand, #0066cc);
+  color: white;
+  border-color: var(--brand, #0066cc);
+  box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.1);
+}
+
+.rf-wizard-step-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted, #999);
+  text-align: center;
+  transition: color 0.3s ease;
+}
+
+.rf-wizard-step--active .rf-wizard-step-label {
+  color: var(--text, #333);
+}
+
+.rf-wizard-step--current .rf-wizard-step-label {
+  color: var(--brand, #0066cc);
+  font-weight: 600;
 }
