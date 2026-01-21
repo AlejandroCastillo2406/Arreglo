@@ -7,11 +7,13 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from loguru import logger
-from sqlalchemy import func, case, cast, Date, nullslast,any_, or_
+from sqlalchemy import func, case, cast, Date, nullslast, any_, or_, and_
 
 from app.models.proveedor import Proveedor
 from app.models.grupo import Grupo
 from app.models.tenant_proveedor import TenantProveedor
+from app.models.dof_contribuyente import DOFContribuyente
+from app.models.dof_articulo import DOFArticulo
 from app.repositories.base_repository import BaseRepository
 from app.interfaces.tenant_proveedor_repository_interface import ITenantProveedorRepository
 
@@ -468,6 +470,8 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
 
             fecha_ultima_actualizacion_expr = cast(TenantProveedor.updated_at, Date)
 
+            # Query con información de SAT y DOF
+            # Priorizamos DOF si existe y es más reciente que SAT
             base_query = session.query(
                 TenantProveedor.rfc,
                 TenantProveedor.updated_at,
@@ -480,10 +484,17 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
                     TenantProveedor.razon_social
                 ).label('razon_social'),
                 Proveedor.situacion_contribuyente.label('estado_sat'),
+                Proveedor.fecha_lista.label('fecha_sat'),
+                DOFContribuyente.situacion_contribuyente.label('estado_dof'),
+                DOFArticulo.fecha_publicacion.label('fecha_dof'),
                 TenantProveedor.grupos.label('grupos'),
                 fecha_ultima_actualizacion_expr.label('fecha_ultima_actualizacion')
             ).outerjoin(
                 Proveedor, TenantProveedor.rfc == Proveedor.rfc
+            ).outerjoin(
+                DOFContribuyente, TenantProveedor.rfc == DOFContribuyente.rfc
+            ).outerjoin(
+                DOFArticulo, DOFArticulo.id == DOFContribuyente.dof_articulo_id
             ).filter(
                 TenantProveedor.tenant_id == tenant_id
             )
@@ -510,8 +521,34 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
 
             estado_sat = filtros.get("estado_sat")
             if estado_sat and estado_sat != "Todos":
+                # Filtrar por estado_sat, pero considerar tanto DOF como SAT
+                # Si hay DOF más reciente, usar DOF; si no, usar SAT
                 base_query = base_query.filter(
-                    Proveedor.situacion_contribuyente == estado_sat
+                    or_(
+                        # Si hay DOF y es más reciente que SAT, filtrar por DOF
+                        and_(
+                            DOFContribuyente.situacion_contribuyente.isnot(None),
+                            or_(
+                                Proveedor.fecha_lista.is_(None),
+                                DOFArticulo.fecha_publicacion > Proveedor.fecha_lista
+                            ),
+                            DOFContribuyente.situacion_contribuyente == estado_sat
+                        ),
+                        # Si no hay DOF o SAT es más reciente, filtrar por SAT
+                        and_(
+                            or_(
+                                DOFContribuyente.situacion_contribuyente.is_(None),
+                                and_(
+                                    Proveedor.fecha_lista.isnot(None),
+                                    or_(
+                                        DOFArticulo.fecha_publicacion.is_(None),
+                                        Proveedor.fecha_lista >= DOFArticulo.fecha_publicacion
+                                    )
+                                )
+                            ),
+                            Proveedor.situacion_contribuyente == estado_sat
+                        )
+                    )
                 )
 
             estado_operativo = filtros.get("estado_operativo")
@@ -540,17 +577,49 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
             
             logger.info(f"[ARCHIVADOS] Registros devueltos en página {pagina}: {len(results)}")
 
-            rfcs_list = [
-                {
+            # Procesar resultados y determinar qué estado mostrar (DOF o SAT)
+            rfcs_list = []
+            for row in results:
+                estado_dof = row.estado_dof
+                fecha_dof = row.fecha_dof
+                estado_sat = row.estado_sat
+                fecha_sat = row.fecha_sat
+                
+                # Determinar qué estado mostrar: priorizar DOF si es más reciente
+                estado_final = None
+                fuente_final = None
+                
+                if estado_dof and fecha_dof:
+                    if not fecha_sat or fecha_dof > fecha_sat:
+                        # DOF es más reciente o SAT no existe
+                        estado_final = estado_dof
+                        fuente_final = "DOF"
+                    elif fecha_sat and fecha_sat >= fecha_dof:
+                        # SAT es más reciente o igual
+                        estado_final = estado_sat
+                        fuente_final = "SAT"
+                    else:
+                        # Si hay DOF pero no hay fecha de SAT, usar DOF
+                        estado_final = estado_dof
+                        fuente_final = "DOF"
+                elif estado_sat:
+                    # Solo hay SAT
+                    estado_final = estado_sat
+                    fuente_final = "SAT"
+                
+                rfcs_list.append({
                     "rfc": row.rfc,
                     "estado_operativo": row.estado_operativo,
                     "razon_social": row.razon_social,
-                    "estado_sat": row.estado_sat,
+                    "estado_sat": estado_sat,  # Mantener para compatibilidad
+                    "estado_dof": estado_dof,
+                    "estado_final": estado_final,  # El estado que se debe mostrar
+                    "fuente_final": fuente_final,  # "DOF" o "SAT"
+                    "fecha_dof": fecha_dof.date() if fecha_dof else None,
+                    "fecha_sat": fecha_sat.date() if fecha_sat else None,
                     "grupos": row.grupos or [],
                     "fecha_ultima_actualizacion": row.fecha_ultima_actualizacion
-                }
-                for row in results
-            ]
+                })
 
             total_paginas = (
                 (total_registros + por_pagina - 1) // por_pagina

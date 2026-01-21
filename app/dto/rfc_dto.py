@@ -11,7 +11,12 @@ class RFCItemDTO(BaseModel):
     """DTO para información de un RFC individual"""
     rfc: str = Field(..., description="RFC del proveedor")
     razon_social: Optional[str] = Field(None, description="Razón social/Nombre del contribuyente")
-    estado_sat: Optional[str] = Field(None, description="Estado SAT (Definitivo, Desvirtuado, Sentencia Favorable, etc.)")
+    estado_sat: Optional[str] = Field(None, description="Estado SAT (Definitivo, Desvirtuado, Sentencia Favorable, etc.) - mantenido para compatibilidad")
+    estado_dof: Optional[str] = Field(None, description="Estado DOF (Definitivo, Desvirtuado, Sentencia Favorable, etc.)")
+    estado_final: Optional[str] = Field(None, description="Estado final a mostrar (prioriza DOF si es más reciente, sino SAT)")
+    fuente_final: Optional[str] = Field(None, description="Fuente del estado final: 'DOF' o 'SAT'")
+    fecha_dof: Optional[date] = Field(None, description="Fecha de publicación del DOF")
+    fecha_sat: Optional[date] = Field(None, description="Fecha de la lista SAT")
     estado_operativo: str = Field(..., description="Estado operativo (activo/inactivo)")
     grupos: List[str] = Field(default_factory=list, description="Grupos a los que pertenece el RFC")
     fecha_ultima_actualizacion: Optional[date] = Field(None, description="Fecha de última actualización del RFC (solo fecha)")

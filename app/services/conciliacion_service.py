@@ -725,11 +725,28 @@ class ConciliacionService(IConciliacionService):
                 )
 
             total = total_query.count()
+            # Query con información de SAT y DOF
+            from app.models.dof_contribuyente import DOFContribuyente
+            from app.models.dof_articulo import DOFArticulo
+            
             proveedores_query = (
-                session.query(TenantProveedor, Proveedor)
+                session.query(
+                    TenantProveedor,
+                    Proveedor,
+                    DOFContribuyente,
+                    DOFArticulo
+                )
                 .outerjoin(
                     Proveedor,
                     TenantProveedor.rfc == Proveedor.rfc
+                )
+                .outerjoin(
+                    DOFContribuyente,
+                    TenantProveedor.rfc == DOFContribuyente.rfc
+                )
+                .outerjoin(
+                    DOFArticulo,
+                    DOFArticulo.id == DOFContribuyente.dof_articulo_id
                 )
                 .filter(
                     TenantProveedor.tenant_id == tenant_id,
@@ -765,14 +782,44 @@ class ConciliacionService(IConciliacionService):
                 func.max(Proveedor.fecha_lista)
             ).scalar()
             proveedores_data = []
-            for tenant_proveedor, proveedor in proveedores:
+            for tenant_proveedor, proveedor, dof_contribuyente, dof_articulo in proveedores:
+                # Determinar qué estado mostrar: priorizar DOF si es más reciente
+                estado_dof = dof_contribuyente.situacion_contribuyente if dof_contribuyente else None
+                fecha_dof = dof_articulo.fecha_publicacion if dof_articulo else None
+                estado_sat = proveedor.situacion_contribuyente if proveedor else None
+                fecha_sat = proveedor.fecha_lista if proveedor else None
+                
+                estado_final = None
+                fuente_final = None
+                
+                if estado_dof and fecha_dof:
+                    if not fecha_sat or fecha_dof > fecha_sat:
+                        # DOF es más reciente o SAT no existe
+                        estado_final = estado_dof
+                        fuente_final = "DOF"
+                    elif fecha_sat and fecha_sat >= fecha_dof:
+                        # SAT es más reciente o igual
+                        estado_final = estado_sat
+                        fuente_final = "SAT"
+                    else:
+                        # Si hay DOF pero no hay fecha de SAT, usar DOF
+                        estado_final = estado_dof
+                        fuente_final = "DOF"
+                elif estado_sat:
+                    # Solo hay SAT
+                    estado_final = estado_sat
+                    fuente_final = "SAT"
+                else:
+                    # No hay información
+                    estado_final = "No listado"
+                    fuente_final = None
+                
                 proveedores_data.append({
                     "rfc": tenant_proveedor.rfc,
-                    "estatus": (
-                        proveedor.situacion_contribuyente
-                        if proveedor
-                        else "No listado"
-                    ),
+                    "estatus": estado_final,  # Estado final (prioriza DOF si es más reciente)
+                    "estado_sat": estado_sat,  # Mantener para compatibilidad
+                    "estado_dof": estado_dof,  # Estado del DOF
+                    "fuente_final": fuente_final,  # "DOF" o "SAT"
                     "fecha_agregado": formatear_fecha_es(
                         tenant_proveedor.created_at
                     ),
@@ -783,6 +830,11 @@ class ConciliacionService(IConciliacionService):
                             else version_sat
                         )
                         if version_sat
+                        else None
+                    ),
+                    "fecha_dof": (
+                        formatear_fecha_es(dof_articulo.fecha_publicacion)
+                        if dof_articulo and dof_articulo.fecha_publicacion
                         else None
                     ),
                     "grupos": tenant_proveedor.grupos or []
@@ -1356,12 +1408,43 @@ class ConciliacionService(IConciliacionService):
 
             rfcs_inactivos = total_rfcs - rfcs_activos
 
+            # Contar RFCs con alerta (Definitivo) considerando DOF y SAT
+            # Priorizar DOF si es más reciente
+            from app.models.dof_contribuyente import DOFContribuyente
+            from app.models.dof_articulo import DOFArticulo
+            from sqlalchemy import or_, and_
+            
             rfcs_con_alerta = session.query(func.count(TenantProveedor.rfc)) \
-                .join(Proveedor, TenantProveedor.rfc == Proveedor.rfc) \
+                .outerjoin(Proveedor, TenantProveedor.rfc == Proveedor.rfc) \
+                .outerjoin(DOFContribuyente, TenantProveedor.rfc == DOFContribuyente.rfc) \
+                .outerjoin(DOFArticulo, DOFArticulo.id == DOFContribuyente.dof_articulo_id) \
                 .filter(
                     TenantProveedor.tenant_id == tenant_id,
                     filtro_archivado,
-                    Proveedor.situacion_contribuyente == 'Definitivo'
+                    or_(
+                        # DOF es más reciente y tiene "Definitivo"
+                        and_(
+                            DOFContribuyente.situacion_contribuyente == 'Definitivo',
+                            or_(
+                                Proveedor.fecha_lista.is_(None),
+                                DOFArticulo.fecha_publicacion > Proveedor.fecha_lista
+                            )
+                        ),
+                        # SAT es más reciente o igual y tiene "Definitivo"
+                        and_(
+                            Proveedor.situacion_contribuyente == 'Definitivo',
+                            or_(
+                                DOFContribuyente.situacion_contribuyente.is_(None),
+                                and_(
+                                    Proveedor.fecha_lista.isnot(None),
+                                    or_(
+                                        DOFArticulo.fecha_publicacion.is_(None),
+                                        Proveedor.fecha_lista >= DOFArticulo.fecha_publicacion
+                                    )
+                                )
+                            )
+                        )
+                    )
                 ).scalar() or 0
 
 
@@ -1400,7 +1483,13 @@ class ConciliacionService(IConciliacionService):
 
             for rfc in rfcs:
                 if rfc["rfc"] in excedentes_set:
+                    # Para excedentes, ocultar información de estado
                     rfc.pop("estado_sat", None)
+                    rfc.pop("estado_dof", None)
+                    rfc.pop("estado_final", None)
+                    rfc.pop("fuente_final", None)
+                    rfc.pop("fecha_dof", None)
+                    rfc.pop("fecha_sat", None)
             return {
                 "total_rfcs": total_rfcs,
                 "rfcs_activos": rfcs_activos,

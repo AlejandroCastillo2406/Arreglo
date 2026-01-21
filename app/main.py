@@ -91,16 +91,21 @@ async def log_requests(request: Request, call_next):
     """Middleware para logging de todas las peticiones"""
     start_time = get_mexico_time_naive()
     
-    logger.info(f"→ {request.method} {request.url.path}")
+    # No loggear OPTIONS requests (preflight de CORS)
+    if request.method != "OPTIONS":
+        logger.info(f"→ {request.method} {request.url.path}")
     
     try:
         response = await call_next(request)
         process_time = (get_mexico_time_naive() - start_time).total_seconds()
-        logger.info(
-            f"← {request.method} {request.url.path} "
-            f"[{response.status_code}] ({process_time:.3f}s)"
-        )
-        response.headers["X-Process-Time"] = str(process_time)
+        
+        # No loggear OPTIONS requests
+        if request.method != "OPTIONS":
+            logger.info(
+                f"← {request.method} {request.url.path} "
+                f"[{response.status_code}] ({process_time:.3f}s)"
+            )
+            response.headers["X-Process-Time"] = str(process_time)
         
         return response
         

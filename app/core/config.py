@@ -96,7 +96,9 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         """Convierte el string de orígenes CORS en una lista"""
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+        origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+        # Filtrar strings vacíos
+        return [origin for origin in origins if origin]
     
     class Config:
         env_file = ".env"
