@@ -615,6 +615,81 @@ export function AppDataProvider({ children }) {
     [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
   );
 
+  /** ---------- ARCHIVAR/DESARCHIVAR RFC ---------- */
+  const archivarRfc = useCallback(
+    async (rfc) => {
+      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
+      const url = `${base}/${encodeURIComponent(rfc)}/archivar`;
+      const token = requireBearer();
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        let errorData = {};
+        try {
+          errorData = JSON.parse(txt || "{}");
+        } catch {}
+        throw new Error(errorData.detail || friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      // Invalidar caché de RFCs para refrescar
+      setRfcsByKey({});
+
+      // Refrescar stats si están cargados
+      if (stats) {
+        try {
+          await loadStats({ force: true });
+        } catch {}
+      }
+
+      return data;
+    },
+    [VITE_APP_BACKEND, stats, loadStats]
+  );
+
+  const desarchivarRfc = useCallback(
+    async (rfc) => {
+      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
+      const url = `${base}/${encodeURIComponent(rfc)}/desarchivar`;
+      const token = requireBearer();
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        let errorData = {};
+        try {
+          errorData = JSON.parse(txt || "{}");
+        } catch {}
+        throw new Error(errorData.detail || friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      // Invalidar caché de RFCs para refrescar
+      setRfcsByKey({});
+
+      // Refrescar stats si están cargados
+      if (stats) {
+        try {
+          await loadStats({ force: true });
+        } catch {}
+      }
+
+      return data;
+    },
+    [VITE_APP_BACKEND, stats, loadStats]
+  );
+
   /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
   const deleteProveedorGlobal = useCallback(
     async (rfc, { wasActive = false } = {}) => {
@@ -1315,6 +1390,8 @@ export function AppDataProvider({ children }) {
     // proveedores
     deleteProveedorGlobal,
     addProveedoresGlobal,
+    archivarRfc,
+    desarchivarRfc,
 
     // grupos
     grupos,

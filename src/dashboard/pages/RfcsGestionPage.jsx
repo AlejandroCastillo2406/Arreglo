@@ -5,6 +5,7 @@ import "../styles/main-dashboard.css";
 import "../styles/rfcgestion.css";
 import TusRfcsView from "../pages/RFCSView";
 import UploadView from "../pages/AddRFCView";
+import ArchivadosView from "../pages/ArchivadosView";
 
 export default function RfcsGestionPage() {
   const [tab, setTab] = useState("tus");
@@ -35,12 +36,20 @@ export default function RfcsGestionPage() {
         >
           Cargar nuevos
         </button>
+        <button
+          className={`ax-tab ${tab === "archivados" ? "is-active" : ""}`}
+          onClick={() => setTab("archivados")}
+        >
+          Archivados
+        </button>
       </div>
 
       {tab === "tus" ? (
         <TusRfcsView setTab={setTab} />
-      ) : (
+      ) : tab === "cargar" ? (
         <UploadView />
+      ) : (
+        <ArchivadosView />
       )}
     </>
   );

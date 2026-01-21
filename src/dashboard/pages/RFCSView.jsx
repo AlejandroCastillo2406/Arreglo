@@ -90,6 +90,7 @@ export default function TusRfcsView({ setTab }) {
     rfcsError,
     loadRfcs,
     deleteProveedorGlobal,
+    archivarRfc,
 
     // grupos desde el contexto (cacheados)
     grupos,
@@ -105,6 +106,7 @@ export default function TusRfcsView({ setTab }) {
   const [pageInfo, setPageInfo] = useState(null);
 
   const [removingRfc, setRemovingRfc] = useState("");
+  const [archivingRfc, setArchivingRfc] = useState("");
 
   // --- Modal premium eliminar proveedor ---
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -514,6 +516,25 @@ const handleCreateGroupSubmit = async () => {
     }
   }
 
+  async function handleArchivarRfc(rfc) {
+    if (!window.confirm(`¿Archivar este RFC? No se conciliará ni contará para tu plan.`)) {
+      return;
+    }
+
+    setArchivingRfc(rfc);
+    try {
+      await archivarRfc(rfc);
+      // Refrescar datos
+      const info = await loadRfcs({ page, force: true }).catch(() => null);
+      if (info) setPageInfo(info);
+    } catch (err) {
+      console.error(err);
+      alert(`No se pudo archivar el RFC: ${err.message || "Error desconocido"}`);
+    } finally {
+      setArchivingRfc("");
+    }
+  }
+
   // ---------- filtros frontend ----------
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -865,13 +886,25 @@ const handleCreateGroupSubmit = async () => {
                           </td>
 
                           <td data-label="Acciones">
-                            <button
-                              className="ax-link rf-danger"
-                              onClick={() => openDeleteProveedorModal(row)}
-                              type="button"
-                            >
-                              Eliminar
-                            </button>
+                            <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                              <button
+                                className="ax-link"
+                                onClick={() => handleArchivarRfc(row.rfc)}
+                                disabled={!!archivingRfc}
+                                type="button"
+                                style={{ color: "#6b7280" }}
+                                title="Archivar RFC"
+                              >
+                                {archivingRfc === row.rfc ? "Archivando..." : "Archivar"}
+                              </button>
+                              <button
+                                className="ax-link rf-danger"
+                                onClick={() => openDeleteProveedorModal(row)}
+                                type="button"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
