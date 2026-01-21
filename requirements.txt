@@ -22,3 +22,4 @@ beautifulsoup4
 lxml
 html5lib
 PyPDF2
+APScheduler==3.10.4
