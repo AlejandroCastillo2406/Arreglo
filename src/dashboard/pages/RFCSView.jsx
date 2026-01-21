@@ -90,7 +90,6 @@ export default function TusRfcsView({ setTab }) {
     rfcsError,
     loadRfcs,
     deleteProveedorGlobal,
-    archivarRfc,
 
     // grupos desde el contexto (cacheados)
     grupos,
@@ -106,7 +105,6 @@ export default function TusRfcsView({ setTab }) {
   const [pageInfo, setPageInfo] = useState(null);
 
   const [removingRfc, setRemovingRfc] = useState("");
-  const [archivingRfc, setArchivingRfc] = useState("");
 
   // --- Modal premium eliminar proveedor ---
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -240,11 +238,22 @@ export default function TusRfcsView({ setTab }) {
 
     try {
       const rfc = targetRfcData.rfc;
-      
-      // Usar assignGrupoToRfc del contexto para actualizar todo el estado compartido
-      await assignGrupoToRfc(rfc, assignSelection);
+      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
+      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
 
-      // Actualizar UI localmente para reflejar los cambios inmediatamente
+      const token = requireBearer();
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ grupos: assignSelection }),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      // Actualizar UI localmente
       setRows((prev) =>
         prev.map((row) => {
           if (row.rfc === rfc) {
@@ -253,9 +262,6 @@ export default function TusRfcsView({ setTab }) {
           return row;
         })
       );
-
-      // Refrescar datos de RFCs para asegurar consistencia
-      await loadRfcs({ page, force: true });
 
       setIsAssignModalOpen(false);
     } catch (error) {
@@ -513,25 +519,6 @@ const handleCreateGroupSubmit = async () => {
       alert("No se pudo eliminar el proveedor.");
     } finally {
       setRemovingRfc("");
-    }
-  }
-
-  async function handleArchivarRfc(rfc) {
-    if (!window.confirm(`¿Archivar este RFC? No se conciliará ni contará para tu plan.`)) {
-      return;
-    }
-
-    setArchivingRfc(rfc);
-    try {
-      await archivarRfc(rfc);
-      // Refrescar datos
-      const info = await loadRfcs({ page, force: true }).catch(() => null);
-      if (info) setPageInfo(info);
-    } catch (err) {
-      console.error(err);
-      alert(`No se pudo archivar el RFC: ${err.message || "Error desconocido"}`);
-    } finally {
-      setArchivingRfc("");
     }
   }
 
@@ -886,25 +873,13 @@ const handleCreateGroupSubmit = async () => {
                           </td>
 
                           <td data-label="Acciones">
-                            <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-                              <button
-                                className="ax-link"
-                                onClick={() => handleArchivarRfc(row.rfc)}
-                                disabled={!!archivingRfc}
-                                type="button"
-                                style={{ color: "#6b7280" }}
-                                title="Archivar RFC"
-                              >
-                                {archivingRfc === row.rfc ? "Archivando..." : "Archivar"}
-                              </button>
-                              <button
-                                className="ax-link rf-danger"
-                                onClick={() => openDeleteProveedorModal(row)}
-                                type="button"
-                              >
-                                Eliminar
-                              </button>
-                            </div>
+                            <button
+                              className="ax-link rf-danger"
+                              onClick={() => openDeleteProveedorModal(row)}
+                              type="button"
+                            >
+                              Eliminar
+                            </button>
                           </td>
                         </tr>
                       );

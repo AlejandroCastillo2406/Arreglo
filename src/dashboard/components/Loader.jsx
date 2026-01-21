@@ -1,36 +1,7 @@
 // src/components/Loader.jsx
 import React from "react";
 
-export default function FullPageLoader({ text = "Cargando información…", noBackground = false }) {
-  if (noBackground) {
-    return (
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.75rem", padding: "2rem" }}>
-        <div className="ax-loader-spinner-simple" />
-        <div className="ax-loader-text-simple">{text}</div>
-        <style>{`
-          .ax-loader-spinner-simple {
-            width: 34px;
-            height: 34px;
-            border-radius: 999px;
-            border: 3px solid rgba(148, 163, 184, 0.35);
-            border-top-color: #7fbf3a;
-            animation: ax-spin 0.7s linear infinite;
-          }
-
-          .ax-loader-text-simple {
-            font-size: 0.9rem;
-            color: #0f172a;
-          }
-
-          @keyframes ax-spin {
-            from { transform: rotate(0deg); }
-            to   { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
-  }
-
+export default function FullPageLoader({ text = "Cargando información…" }) {
   return (
     <div className="ax-loader-overlay">
       <div className="ax-loader-card">

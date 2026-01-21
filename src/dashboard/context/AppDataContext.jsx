@@ -7,7 +7,6 @@ import React, {
   useEffect,
 } from "react";
 import config from "../utils/config";
-import { useAuth } from "./AuthContext";
 
 const {
   VITE_APP_BACKEND,
@@ -75,8 +74,6 @@ const AppDataContext = createContext(null);
 export const useAppData = () => useContext(AppDataContext);
 
 export function AppDataProvider({ children }) {
-  const { isAuthenticated } = useAuth();
-
   // ---------- ME (usuario) ----------
   const [me, setMe] = useState(null);
   const [meLoading, setMeLoading] = useState(false);
@@ -613,81 +610,6 @@ export function AppDataProvider({ children }) {
       }
     },
     [rfcsByKey, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD, me]
-  );
-
-  /** ---------- ARCHIVAR/DESARCHIVAR RFC ---------- */
-  const archivarRfc = useCallback(
-    async (rfc) => {
-      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
-      const url = `${base}/${encodeURIComponent(rfc)}/archivar`;
-      const token = requireBearer();
-
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        let errorData = {};
-        try {
-          errorData = JSON.parse(txt || "{}");
-        } catch {}
-        throw new Error(errorData.detail || friendlyApiError(txt || `HTTP ${res.status}`));
-      }
-
-      const data = await res.json();
-
-      // Invalidar caché de RFCs para refrescar
-      setRfcsByKey({});
-
-      // Refrescar stats si están cargados
-      if (stats) {
-        try {
-          await loadStats({ force: true });
-        } catch {}
-      }
-
-      return data;
-    },
-    [VITE_APP_BACKEND, stats, loadStats]
-  );
-
-  const desarchivarRfc = useCallback(
-    async (rfc) => {
-      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
-      const url = `${base}/${encodeURIComponent(rfc)}/desarchivar`;
-      const token = requireBearer();
-
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        let errorData = {};
-        try {
-          errorData = JSON.parse(txt || "{}");
-        } catch {}
-        throw new Error(errorData.detail || friendlyApiError(txt || `HTTP ${res.status}`));
-      }
-
-      const data = await res.json();
-
-      // Invalidar caché de RFCs para refrescar
-      setRfcsByKey({});
-
-      // Refrescar stats si están cargados
-      if (stats) {
-        try {
-          await loadStats({ force: true });
-        } catch {}
-      }
-
-      return data;
-    },
-    [VITE_APP_BACKEND, stats, loadStats]
   );
 
   /** ---------- DELETE PROVEEDOR GLOBAL ---------- */
@@ -1286,70 +1208,6 @@ export function AppDataProvider({ children }) {
     [VITE_APP_BACKEND]
   );
 
-  // ---------- LIMPIEZA DE CACHÉ ----------
-  const clearCache = useCallback(() => {
-    // Resetear todos los estados de datos
-    setMe(null);
-    setMeLoading(false);
-    setMeError("");
-
-    setTenantMe(null);
-    setTenantMeLoading(false);
-    setTenantMeError("");
-
-    setStats(null);
-    setStatsLoading(false);
-    setStatsError("");
-
-    setAlertasByPage({});
-    setAlertasLoading(false);
-    setAlertasError("");
-
-    setAlertasTodosProjected({});
-    setAlertasTodosLoading(false);
-    setAlertasTodosError("");
-
-    setConciliacionesByPage({});
-    setConciliacionesLoading(false);
-    setConciliacionesError("");
-
-    setRfcsByKey({});
-    setRfcsLoading(false);
-    setRfcsError("");
-
-    setGrupos([]);
-    setGruposLoading(false);
-    setGruposError("");
-    setGruposLoaded(false);
-
-    setPlans([]);
-    setPlansLoading(false);
-    setPlansError("");
-    setPlansLoaded(false);
-
-    setMyPlan(null);
-    setMyPlanLoading(false);
-    setMyPlanError("");
-    setMyPlanLoaded(false);
-
-    setUsers([]);
-    setUsersLoading(false);
-    setUsersError("");
-    setUsersLoaded(false);
-
-    setFaqs([]);
-    setFaqsLoading(false);
-    setFaqsError("");
-    setFaqsLoaded(false);
-  }, []);
-
-  // Limpiar caché automáticamente cuando el usuario cierra sesión
-  useEffect(() => {
-    if (isAuthenticated === false) {
-      clearCache();
-    }
-  }, [isAuthenticated, clearCache]);
-
   const value = {
     // stats
     stats: stats || {
@@ -1390,8 +1248,6 @@ export function AppDataProvider({ children }) {
     // proveedores
     deleteProveedorGlobal,
     addProveedoresGlobal,
-    archivarRfc,
-    desarchivarRfc,
 
     // grupos
     grupos,
@@ -1445,9 +1301,6 @@ export function AppDataProvider({ children }) {
 
     // helpers (si los ocupas en UI)
     getBearerHeaders,
-
-    // limpieza de caché
-    clearCache,
   };
 
   return (
