@@ -488,6 +488,26 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
                 TenantProveedor.tenant_id == tenant_id
             )
 
+            # Filtrar archivados: por defecto excluir, pero si incluir_archivados=True, mostrar SOLO archivados
+            incluir_archivados = filtros.get("incluir_archivados", False)
+            # Asegurar que sea booleano (por si viene como string desde query params)
+            if isinstance(incluir_archivados, str):
+                incluir_archivados = incluir_archivados.lower() in ("true", "1", "yes")
+            elif incluir_archivados is None:
+                incluir_archivados = False
+            
+            # Convertir a booleano explícitamente
+            incluir_archivados = bool(incluir_archivados) if incluir_archivados else False
+            
+            logger.info(f"[ARCHIVADOS] Filtro: incluir_archivados={incluir_archivados}, tipo={type(incluir_archivados)}, valor_raw={filtros.get('incluir_archivados')}")
+            
+            if incluir_archivados:
+                base_query = base_query.filter(TenantProveedor.archivado == True)
+                logger.info("[ARCHIVADOS] Aplicando filtro: SOLO archivados (archivado == True)")
+            else:
+                base_query = base_query.filter(TenantProveedor.archivado == False)
+                logger.info("[ARCHIVADOS] Aplicando filtro: excluyendo archivados (archivado == False)")
+
             estado_sat = filtros.get("estado_sat")
             if estado_sat and estado_sat != "Todos":
                 base_query = base_query.filter(
@@ -511,11 +531,14 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
                 )
 
             total_registros = base_query.count()
+            logger.info(f"[ARCHIVADOS] Total registros encontrados después de filtros: {total_registros}, incluir_archivados={incluir_archivados}")
 
             results = base_query.order_by(
                 nullslast(fecha_ultima_actualizacion_expr.desc()),
                 TenantProveedor.rfc.asc()
             ).offset(offset).limit(por_pagina).all()
+            
+            logger.info(f"[ARCHIVADOS] Registros devueltos en página {pagina}: {len(results)}")
 
             rfcs_list = [
                 {

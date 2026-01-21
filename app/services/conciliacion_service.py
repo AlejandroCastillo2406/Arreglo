@@ -1337,13 +1337,21 @@ class ConciliacionService(IConciliacionService):
             from app.models.tenant import Tenant
             from sqlalchemy import func
             filtros = filtros or {}
+            incluir_archivados = filtros.get("incluir_archivados", False)
+            
+            # Si incluir_archivados=True, mostrar SOLO archivados en estadísticas
+            # Si incluir_archivados=False, excluir archivados (comportamiento normal)
+            filtro_archivado = TenantProveedor.archivado == True if incluir_archivados else TenantProveedor.archivado == False
+            
             total_rfcs = session.query(func.count(TenantProveedor.rfc)).filter(
-                TenantProveedor.tenant_id == tenant_id
+                TenantProveedor.tenant_id == tenant_id,
+                filtro_archivado
             ).scalar() or 0
 
             rfcs_activos = session.query(func.count(TenantProveedor.rfc)).filter(
                 TenantProveedor.tenant_id == tenant_id,
-                TenantProveedor.activo == True
+                TenantProveedor.activo == True,
+                filtro_archivado
             ).scalar() or 0
 
             rfcs_inactivos = total_rfcs - rfcs_activos
@@ -1352,6 +1360,7 @@ class ConciliacionService(IConciliacionService):
                 .join(Proveedor, TenantProveedor.rfc == Proveedor.rfc) \
                 .filter(
                     TenantProveedor.tenant_id == tenant_id,
+                    filtro_archivado,
                     Proveedor.situacion_contribuyente == 'Definitivo'
                 ).scalar() or 0
 
@@ -1375,7 +1384,8 @@ class ConciliacionService(IConciliacionService):
                 TenantProveedor.rfc,
                 TenantProveedor.updated_at
             ).filter(
-                TenantProveedor.tenant_id == tenant_id
+                TenantProveedor.tenant_id == tenant_id,
+                filtro_archivado
             ).order_by(TenantProveedor.updated_at.asc()).all()
 
             tenant = session.query(Tenant).filter(Tenant.id == tenant_id).first()
@@ -1509,6 +1519,107 @@ class ConciliacionService(IConciliacionService):
             session.rollback()
             logger.error(f"Error actualizando estado operativo del RFC {rfc}: {e}")
             return None
+
+    def archivar_rfc(
+        self,
+        session: Session,
+        tenant_id: UUID,
+        rfc: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Archiva un RFC. Los RFCs archivados no se concilian ni cuentan para el plan.
+        """
+        try:
+            # Normalizar RFC
+            rfc_normalizado = rfc.upper().strip() if rfc else None
+            if not rfc_normalizado:
+                raise ValueError("RFC no válido")
+            
+            relation = self.tenant_proveedor_repository.get_by_tenant_and_rfc(
+                session, tenant_id, rfc_normalizado
+            )
+
+            if not relation:
+                logger.warning(f"RFC {rfc_normalizado} no encontrado para tenant {tenant_id}")
+                return None
+
+            if relation.archivado:
+                raise ValueError("Este RFC ya está archivado")
+
+            relation.archivado = True
+            relation.activo = False  # Al archivar, también se desactiva
+            relation.updated_at = datetime.utcnow()
+            session.commit()
+
+            logger.info(f"RFC {rfc_normalizado} archivado para tenant {tenant_id}")
+
+            return {
+                "rfc": relation.rfc,
+                "archivado": True,
+                "activo": False,
+                "mensaje": "RFC archivado exitosamente. No se conciliará ni contará para tu plan."
+            }
+
+        except ValueError as ve:
+            session.rollback()
+            logger.warning(f"Validación fallida al archivar RFC {rfc}: {ve}")
+            raise
+
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Error archivando RFC {rfc}: {e}", exc_info=True)
+            raise ValueError(f"Error al archivar RFC: {str(e)}")
+
+    def desarchivar_rfc(
+        self,
+        session: Session,
+        tenant_id: UUID,
+        rfc: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Desarchiva un RFC. El RFC volverá a conciliarse y contar para el plan.
+        """
+        try:
+            # Normalizar RFC
+            rfc_normalizado = rfc.upper().strip() if rfc else None
+            if not rfc_normalizado:
+                raise ValueError("RFC no válido")
+            
+            relation = self.tenant_proveedor_repository.get_by_tenant_and_rfc(
+                session, tenant_id, rfc_normalizado
+            )
+
+            if not relation:
+                logger.warning(f"RFC {rfc_normalizado} no encontrado para tenant {tenant_id}")
+                return None
+
+            if not relation.archivado:
+                raise ValueError("Este RFC no está archivado")
+
+            relation.archivado = False
+            relation.activo = True  # Al desarchivar, se activa
+            relation.fecha_ultima_activacion = datetime.utcnow()
+            relation.updated_at = datetime.utcnow()
+            session.commit()
+
+            logger.info(f"RFC {rfc_normalizado} desarchivado para tenant {tenant_id}")
+
+            return {
+                "rfc": relation.rfc,
+                "archivado": False,
+                "activo": True,
+                "mensaje": "RFC desarchivado exitosamente. Volverá a conciliarse y contar para tu plan."
+            }
+
+        except ValueError as ve:
+            session.rollback()
+            logger.warning(f"Validación fallida al desarchivar RFC {rfc}: {ve}")
+            raise
+
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Error desarchivando RFC {rfc}: {e}", exc_info=True)
+            raise ValueError(f"Error al desarchivar RFC: {str(e)}")
 
     
     def _enviar_correo_conciliacion(

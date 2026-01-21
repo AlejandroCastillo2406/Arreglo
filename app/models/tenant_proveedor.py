@@ -21,6 +21,7 @@ class TenantProveedor(Base):
     rfc = Column(String(13), nullable=False, index=True)  # RFC del proveedor (12 o 13 caracteres)
     razon_social = Column(String(500), nullable=True, comment="Razón social del proveedor (del archivo)")
     activo = Column(Boolean, default=True, nullable=False, index=True, comment="Indica si el RFC está activo")
+    archivado = Column(Boolean, default=False, nullable=False, index=True, comment="Indica si el RFC está archivado (no se concilia ni cuenta para el plan)")
     grupo_id = Column(UUID(as_uuid=True), ForeignKey("test.grupos.id"), nullable=True, index=True, comment="ID del grupo al que pertenece el RFC")
     fecha_inicio = Column(DateTime, nullable=True, comment="Fecha de inicio del proveedor")
     fecha_baja = Column(DateTime, nullable=True, comment="Fecha de baja del proveedor")
@@ -37,6 +38,7 @@ class TenantProveedor(Base):
     __table_args__ = (
         Index('ix_tenant_proveedores_tenant_rfc', 'tenant_id', 'rfc'),
         Index('ix_tenant_proveedores_tenant_activo', 'tenant_id', 'activo'),
+        Index('ix_tenant_proveedores_tenant_archivado', 'tenant_id', 'archivado'),
         Index('ix_tenant_proveedores_tenant_grupo', 'tenant_id', 'grupo_id'),
         Index('ix_tenant_proveedores_activo_created', 'tenant_id', 'activo', 'created_at'),  # Para excedentes
         Index('ix_tenant_proveedores_fecha_ultima_activacion', 'fecha_ultima_activacion'),

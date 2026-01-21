@@ -1094,13 +1094,14 @@ async def consultar_orden_excedentes(
     "/rfcs/dashboard",dependencies=protect("rfc:view"),
     response_model=RFCDashboardResponseDTO,
     summary="Dashboard de RFCs",
-    description="Obtiene estadísticas completas y lista detallada de RFCs del tenant (paginado, 20 por página)"
+    description="Obtiene estadísticas completas y lista detallada de RFCs del tenant (paginado, 20 por página). Por defecto excluye RFCs archivados."
 )
 async def obtener_dashboard_rfcs(
     pagina: int = Query(1, ge=1, description="Número de página"),
     estado_sat: str = Query("Todos", description="Estado SAT (Todos, Definitivo, Presunto, Sentencia Favorable)"),
     estado_operativo: str = Query("Todos", description="Estado operativo (Todos, Activo, Inactivo)"),
     grupos: Optional[List[str]] = Query(None,description="Nombre o nombres de grupos a filtrar (OR)"),
+    incluir_archivados: bool = Query(False, description="Incluir RFCs archivados en los resultados"),
     user = Depends(get_current_active_user),
     db: Session = Depends(get_db)
 ):
@@ -1111,10 +1112,14 @@ async def obtener_dashboard_rfcs(
 
     try:
         service = service_factory.create_conciliacion_service()
+        # Asegurar que incluir_archivados sea booleano (FastAPI debería hacerlo, pero por seguridad)
+        incluir_archivados_bool = bool(incluir_archivados) if incluir_archivados else False
+        logger.info(f"[ENDPOINT] recibió incluir_archivados={incluir_archivados} (tipo={type(incluir_archivados)}), convertido a {incluir_archivados_bool}")
         filtros = {
             "estado_sat": estado_sat,
             "estado_operativo": estado_operativo,
-            "grupos": grupos
+            "grupos": grupos,
+            "incluir_archivados": incluir_archivados_bool
         }
 
         resultado = service.obtener_dashboard_rfcs(
@@ -1148,6 +1153,117 @@ async def obtener_dashboard_rfcs(
             detail=f"Error obteniendo dashboard de RFCs: {str(e)}"
         )
 
+
+@router.put(
+    "/rfcs/{rfc}/archivar",
+    dependencies=protect("rfc:update"),
+    response_model=RFCUpdateResponseDTO,
+    summary="Archivar RFC",
+    description="Archiva un RFC. Los RFCs archivados no se concilian ni cuentan para el plan."
+)
+async def archivar_rfc(
+    rfc: str,
+    user = Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    current_tenant = user.tenant
+    try:
+        # Normalizar RFC antes de pasarlo al servicio
+        rfc_normalizado = rfc.upper().strip() if rfc else None
+        if not rfc_normalizado:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="RFC no válido"
+            )
+        
+        service = service_factory.create_conciliacion_service()
+        resultado = service.archivar_rfc(
+            db, current_tenant.id, rfc_normalizado
+        )
+        
+        if not resultado:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"RFC {rfc_normalizado} no encontrado para este tenant"
+            )
+        
+        return RFCUpdateResponseDTO(
+            rfc=resultado["rfc"],
+            activo=resultado.get("activo"),
+            grupos=[],
+            mensaje=resultado["mensaje"]
+        )
+        
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        logger.warning(f"Validación fallida al archivar RFC {rfc}: {ve}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(ve)
+        )
+    except Exception as e:
+        logger.error(f"Error archivando RFC {rfc}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error archivando RFC: {str(e)}"
+        )
+
+
+@router.put(
+    "/rfcs/{rfc}/desarchivar",
+    dependencies=protect("rfc:update"),
+    response_model=RFCUpdateResponseDTO,
+    summary="Desarchivar RFC",
+    description="Desarchiva un RFC. El RFC volverá a conciliarse y contar para el plan."
+)
+async def desarchivar_rfc(
+    rfc: str,
+    user = Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    current_tenant = user.tenant
+    try:
+        # Normalizar RFC antes de pasarlo al servicio
+        rfc_normalizado = rfc.upper().strip() if rfc else None
+        if not rfc_normalizado:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="RFC no válido"
+            )
+        
+        service = service_factory.create_conciliacion_service()
+        resultado = service.desarchivar_rfc(
+            db, current_tenant.id, rfc_normalizado
+        )
+        
+        if not resultado:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"RFC {rfc_normalizado} no encontrado para este tenant"
+            )
+        
+        return RFCUpdateResponseDTO(
+            rfc=resultado["rfc"],
+            activo=resultado.get("activo"),
+            grupos=[],
+            mensaje=resultado["mensaje"]
+        )
+        
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        logger.warning(f"Validación fallida al desarchivar RFC {rfc}: {ve}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(ve)
+        )
+    except Exception as e:
+        logger.error(f"Error desarchivando RFC {rfc}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error desarchivando RFC: {str(e)}"
+        )
 
 
 @router.put(
