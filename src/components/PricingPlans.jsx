@@ -298,10 +298,14 @@ export default function PricingPlans() {
     );
   }, [activePlan]);
 
-  const sliderCfg = useMemo(() => {
-    const min = plansByLimit?.[0]?.limit ?? 0;
+ const sliderCfg = useMemo(() => {
+    // 1. CAMBIO IMPORTANTE: Forzamos min a 0 para que la escala esté limpia (0, 100, 200...)
+    // en lugar de arrastrar el "5" del plan Free (5, 105, 205...).
+    const min = 0; 
+    
     const max = plansByLimit?.[plansByLimit.length - 1]?.limit ?? 10000;
 
+    // Lógica de cálculo de gaps (se mantiene para detectar diferencias pequeñas)
     const limits = plansByLimit
       .map((p) => Number(p.limit ?? 0))
       .filter((n) => Number.isFinite(n));
@@ -311,14 +315,18 @@ export default function PricingPlans() {
       minGap = Math.min(minGap, Math.abs(limits[i] - limits[i - 1]));
     }
 
-    let step = 25;
+    // 2. AJUSTE DE STEPS: Priorizamos números redondos para el paso
+    let step = 50; // Empezar con un paso base más limpio que 25
+
     if (Number.isFinite(minGap) && minGap > 0) {
-      step = Math.min(step, minGap);
-      step = Math.max(step, 1);
+      // Si hay planes muy pegados, reducimos el paso, pero intentamos mantenerlo limpio
+      if (minGap < 50) step = 10; 
+      else step = Math.min(step, minGap); 
     }
 
-    if (max >= 20000) step = Math.max(step, 50);
-    if (max >= 100000) step = Math.max(step, 100);
+    // Ajustes para escalas grandes
+    if (max >= 10000) step = 100; // Pasos de 100 en 100 para Enterprise
+    if (max >= 50000) step = 500;
 
     return { min, max, step };
   }, [plansByLimit]);
@@ -389,12 +397,17 @@ export default function PricingPlans() {
 
   const showCompare = comparePlans.length >= 2;
 
-  const ticks = useMemo(() => {
-    const min = sliderCfg.min ?? 0;
+ const ticks = useMemo(() => {
+    // VISUAL: Tomamos el límite real del primer plan (5)
+    // Si no hay planes cargados, usamos 0 como fallback.
+    const visualMin = plansByLimit?.[0]?.limit ?? 0;
+    
     const max = sliderCfg.max ?? 10000;
-    const mid = Math.round((min + max) / 2);
-    return { min, mid, max };
-  }, [sliderCfg]);
+    // El punto medio lo calculamos matemático para que esté centrado
+    const mid = Math.round((sliderCfg.min + max) / 2);
+
+    return { min: visualMin, mid, max };
+  }, [sliderCfg, plansByLimit]);
 
   return (
     <section className="pp-wrap" id="planes">
