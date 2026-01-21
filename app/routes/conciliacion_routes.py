@@ -30,6 +30,7 @@ from app.dto.conciliacion_dto import (
 from app.dto.conciliacion_response_dto import ConciliacionResponseDTO
 from app.dto.conciliacion_detalle_dto import ConciliacionDetalleResponseDTO
 from app.dto.conciliacion_automatica_dto import ConciliacionAutomaticaResponseDTO
+from app.jobs.archivar_rfcs_inactivos import archivar_rfcs_inactivos_90_dias
 from app.core.auth import verify_internal_api_key
 from app.dto.orden_pago_dto import (
     ExcedentesDisponiblesResponseDTO,
@@ -1780,6 +1781,56 @@ async def descargar_reporte_conciliacion_por_grupo(
         raise HTTPException(
             status_code=500,
             detail="Error generando reporte por grupo"
+        )
+
+
+@router.post(
+    "/archivar-rfcs-inactivos",
+    summary="Archivar RFCs inactivos automáticamente",
+    description="Archiva automáticamente RFCs inactivos que han estado inactivos por más de 90 días. Requiere Internal API Key."
+)
+async def ejecutar_archivado_automatico(
+    _: bool = Depends(verify_internal_api_key),
+    db: Session = Depends(get_db)
+):
+    """
+    Ejecuta el job para archivar automáticamente RFCs inactivos después de 90 días.
+    
+    **Requiere:** Internal API Key en el header `X-Internal-API-Key`
+    
+    **Lógica:**
+    - Busca RFCs con activo=False y archivado=False
+    - Usa fecha_baja si existe, sino updated_at como referencia
+    - Si han pasado más de 90 días desde la desactivación, los archiva
+    
+    **Retorna:**
+    - Mensaje de confirmación
+    - Total de RFCs procesados
+    - Total archivados exitosamente
+    - Total fallidos
+    """
+    try:
+        logger.info("Iniciando archivado automático de RFCs inactivos (90 días)")
+        
+        # Ejecutar el job y obtener estadísticas
+        stats = archivar_rfcs_inactivos_90_dias()
+        
+        return {
+            "mensaje": "Proceso de archivado automático completado",
+            "descripcion": "RFCs inactivos por más de 90 días han sido archivados automáticamente",
+            "estadisticas": {
+                "total_candidatos": stats.get("total_candidatos", 0),
+                "total_cumplen_criterio": stats.get("total_cumplen_criterio", 0),
+                "archivados_exitosos": stats.get("archivados_exitosos", 0),
+                "archivados_fallidos": stats.get("archivados_fallidos", 0)
+            }
+        }
+        
+    except Exception as e:
+        logger.error(f"Error ejecutando archivado automático: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error ejecutando archivado automático: {str(e)}"
         )
 
 
