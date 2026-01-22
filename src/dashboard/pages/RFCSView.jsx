@@ -90,6 +90,7 @@ export default function TusRfcsView({ setTab }) {
     rfcsError,
     loadRfcs,
     deleteProveedorGlobal,
+    archivarRfc,
 
     // grupos desde el contexto (cacheados)
     grupos,
@@ -105,6 +106,7 @@ export default function TusRfcsView({ setTab }) {
   const [pageInfo, setPageInfo] = useState(null);
 
   const [removingRfc, setRemovingRfc] = useState("");
+  const [archivingRfc, setArchivingRfc] = useState("");
 
   // --- Modal premium eliminar proveedor ---
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -522,6 +524,26 @@ const handleCreateGroupSubmit = async () => {
     }
   }
 
+  async function handleArchivarRfc(rfc) {
+    if (!window.confirm(`¿Archivar este RFC? No se conciliará ni contará para tu plan. Podrás desarchivarlo después.`)) {
+      return;
+    }
+
+    setArchivingRfc(rfc);
+    try {
+      await archivarRfc(rfc);
+      
+      // Refrescar datos
+      const info = await loadRfcs({ page, force: true }).catch(() => null);
+      if (info) setPageInfo(info);
+    } catch (err) {
+      console.error(err);
+      alert(`No se pudo archivar el RFC: ${err.message || "Error desconocido"}`);
+    } finally {
+      setArchivingRfc("");
+    }
+  }
+
   // ---------- filtros frontend ----------
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -537,7 +559,9 @@ const handleCreateGroupSubmit = async () => {
       }
 
       if (filterSat !== "Todos") {
-        if ((row.estado_sat || "") !== filterSat) return false;
+        // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
+        const estadoMostrar = row.estado_final || row.estado_sat || "";
+        if (estadoMostrar !== filterSat) return false;
       }
 
       if (filterOper !== "Todos") {
@@ -675,7 +699,7 @@ const handleCreateGroupSubmit = async () => {
           </div>
 
           <div className="ax-control">
-            <label className="ax-label">Estado SAT</label>
+            <label className="ax-label">Estado</label>
             <SmartSelect
               size="sm"
               value={filterSat}
@@ -796,7 +820,8 @@ const handleCreateGroupSubmit = async () => {
                 <tr>
                   <th>RFC</th>
                   <th>Razón social</th>
-                  <th>Estado SAT</th>
+                  <th>Estado</th>
+                  <th>Fuente</th>
                   <th>Estado operativo</th>
                   <th>Grupo</th>
                   <th>Última actualización</th>
@@ -808,7 +833,10 @@ const handleCreateGroupSubmit = async () => {
                 {rfcsLoading
                   ? null
                   : filteredRows.map((row) => {
-                      const badgeCls = satToBadge(row.estado_sat);
+                      // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
+                      const estadoMostrar = row.estado_final || row.estado_sat || "";
+                      const fuenteMostrar = row.fuente_final || (row.estado_sat ? "SAT" : null);
+                      const badgeCls = satToBadge(estadoMostrar);
 
                       const rowGroups = getGroupsOfRow(row);
                       const currentIndex = groupIndices[row.rfc] || 0;
@@ -820,8 +848,34 @@ const handleCreateGroupSubmit = async () => {
                         <tr key={row.rfc}>
                           <td data-label="RFC">{row.rfc}</td>
                           <td data-label="Razón social">{row.razon_social || "—"}</td>
-                          <td data-label="Estado SAT">
-                            <span className={badgeCls}>{row.estado_sat || "—"}</span>
+                          <td data-label="Estado">
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                              <span className={badgeCls}>{estadoMostrar || "—"}</span>
+                            </span>
+                          </td>
+
+                          <td data-label="Fuente">
+                            {fuenteMostrar ? (
+                              <span 
+                                style={{ 
+                                  fontSize: "12px", 
+                                  color: fuenteMostrar === "DOF" ? "#059669" : "#6b7280",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                                title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
+                              >
+                                {fuenteMostrar === "DOF" && (
+                                  <span style={{ fontSize: "14px" }}>📄</span>
+                                )}
+                                {fuenteMostrar}
+                              </span>
+                            ) : (
+                              <span style={{ color: "#9ca3af" }}>—</span>
+                            )}
                           </td>
 
                           <td data-label="Estado operativo">
@@ -873,13 +927,25 @@ const handleCreateGroupSubmit = async () => {
                           </td>
 
                           <td data-label="Acciones">
-                            <button
-                              className="ax-link rf-danger"
-                              onClick={() => openDeleteProveedorModal(row)}
-                              type="button"
-                            >
-                              Eliminar
-                            </button>
+                            <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                              <button
+                                className="ax-link"
+                                onClick={() => handleArchivarRfc(row.rfc)}
+                                disabled={!!archivingRfc}
+                                type="button"
+                                style={{ color: "#6b7280" }}
+                                title="Archivar RFC"
+                              >
+                                {archivingRfc === row.rfc ? "Archivando..." : "Archivar"}
+                              </button>
+                              <button
+                                className="ax-link rf-danger"
+                                onClick={() => openDeleteProveedorModal(row)}
+                                type="button"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

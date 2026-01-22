@@ -198,8 +198,9 @@ export default function DashboardPage() {
       }
 
       if (sortField === "estatus") {
-        va = (a.estatus || "").toString();
-        vb = (b.estatus || "").toString();
+        // Usar estado_final si está disponible, sino estatus (compatibilidad)
+        va = ((a.estado_final || a.estatus) || "").toString();
+        vb = ((b.estado_final || b.estatus) || "").toString();
         return va.localeCompare(vb, "es") * dirFactor;
       }
 
@@ -522,7 +523,7 @@ export default function DashboardPage() {
                             gap: 8,
                           }}
                         >
-                          Estatus SAT
+                          Estatus
                           {/*  Solo desktop */}
                           <span className="ax-only-desktop">
                             <InfoTooltip
@@ -562,6 +563,36 @@ export default function DashboardPage() {
                     </th>
 
                     <th>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                        }}
+                      >
+                        Fuente
+                        <span className="ax-only-desktop">
+                          <InfoTooltip
+                            placement="bottom"
+                            content={
+                              <div>
+                                <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                                  Priorización de fuentes
+                                </div>
+                                <div>
+                                  <strong>DOF:</strong> Diario Oficial de la Federación (tiene prioridad sobre SAT)
+                                </div>
+                                <div>
+                                  <strong>SAT:</strong> Lista del SAT (Artículo 69-B)
+                                </div>
+                              </div>
+                            }
+                          />
+                        </span>
+                      </span>
+                    </th>
+
+                    <th>
                       <button
                         type="button"
                         className="ax-th-sort"
@@ -581,24 +612,27 @@ export default function DashboardPage() {
                 <tbody>
                   {alertasLoading && (
                     <tr>
-                      <td colSpan={5}>Cargando…</td>
+                      <td colSpan={6}>Cargando…</td>
                     </tr>
                   )}
 
                   {!alertasLoading && sortedProv.length === 0 && (
                     <tr>
-                      <td colSpan={5}>Sin resultados</td>
+                      <td colSpan={6}>Sin resultados</td>
                     </tr>
                   )}
 
                   {!alertasLoading &&
                     sortedProv.map((row, i) => {
-                      const badge = statusToBadge(row.estatus);
+                      // Usar estado_final si está disponible, sino estatus (compatibilidad)
+                      const estadoMostrar = row.estado_final || row.estatus || "";
+                      const fuenteMostrar = row.fuente_final || (row.estatus && row.estatus !== "No listado" ? "SAT" : null);
+                      const badge = statusToBadge(estadoMostrar);
                       return (
                         <tr key={i}>
                           <td data-label="RFC">{row.rfc}</td>
 
-                          <td data-label="Estatus SAT">
+                          <td data-label="Estatus">
                             <span className="ax-cell-inline">
                               <span className={badge.cls}>{badge.text}</span>
 
@@ -626,6 +660,30 @@ export default function DashboardPage() {
                                 />
                               </span>
                             </span>
+                          </td>
+
+                          <td data-label="Fuente">
+                            {fuenteMostrar ? (
+                              <span 
+                                style={{ 
+                                  fontSize: "12px", 
+                                  color: fuenteMostrar === "DOF" ? "#059669" : "#6b7280",
+                                  fontWeight: 700,
+                                  textTransform: "uppercase",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px"
+                                }}
+                                title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
+                              >
+                                {fuenteMostrar === "DOF" && (
+                                  <span style={{ fontSize: "14px" }}>📄</span>
+                                )}
+                                {fuenteMostrar}
+                              </span>
+                            ) : (
+                              <span style={{ color: "#9ca3af" }}>—</span>
+                            )}
                           </td>
 
                           <td data-label="Fecha de ingreso">
@@ -827,7 +885,10 @@ export default function DashboardPage() {
                   return (a.rfc || "").localeCompare(b.rfc || "", "es") * dirFactor;
                 }
                 if (sortField === "estatus") {
-                  return (a.estatus || "").localeCompare(b.estatus || "", "es") * dirFactor;
+                  // Usar estado_final si está disponible, sino estatus (compatibilidad)
+                  const va = ((a.estado_final || a.estatus) || "").toString();
+                  const vb = ((b.estado_final || b.estatus) || "").toString();
+                  return va.localeCompare(vb, "es") * dirFactor;
                 }
                 const da = a.fecha_agregado ? new Date(a.fecha_agregado) : null;
                 const db = b.fecha_agregado ? new Date(b.fecha_agregado) : null;
@@ -931,6 +992,35 @@ export default function DashboardPage() {
   </button>
 </th>
                             <th>
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                }}
+                              >
+                                Fuente
+                                <span className="ax-only-desktop">
+                                  <InfoTooltip
+                                    placement="bottom"
+                                    content={
+                                      <div>
+                                        <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                                          Priorización de fuentes
+                                        </div>
+                                        <div>
+                                          <strong>DOF:</strong> Diario Oficial de la Federación (tiene prioridad sobre SAT)
+                                        </div>
+                                        <div>
+                                          <strong>SAT:</strong> Lista del SAT (Artículo 69-B)
+                                        </div>
+                                      </div>
+                                    }
+                                  />
+                                </span>
+                              </span>
+                            </th>
+                            <th>
                               <button
                                 type="button"
                                 className="ax-th-sort"
@@ -946,17 +1036,20 @@ export default function DashboardPage() {
                         <tbody>
                           {sortedRows.length === 0 && (
                             <tr>
-                              <td colSpan={4}>Sin resultados</td>
+                              <td colSpan={5}>Sin resultados</td>
                             </tr>
                           )}
 
                           {sortedRows.map((row, i) => {
-                            const badge = statusToBadge(row.estatus);
+                            // Usar estado_final si está disponible, sino estatus (compatibilidad)
+                            const estadoMostrar = row.estado_final || row.estatus || "";
+                            const fuenteMostrar = row.fuente_final || (row.estatus && row.estatus !== "No listado" ? "SAT" : null);
+                            const badge = statusToBadge(estadoMostrar);
                             return (
                               <tr key={`${groupName}-${row.rfc}-${i}`}>
                                 <td data-label="RFC">{row.rfc}</td>
 
-                                <td data-label="Estatus SAT">
+                                <td data-label="Estatus">
                                   <span className="ax-cell-inline">
                                     <span className={badge.cls}>{badge.text}</span>
 
@@ -984,6 +1077,30 @@ export default function DashboardPage() {
                                       />
                                     </span>
                                   </span>
+                                </td>
+
+                                <td data-label="Fuente">
+                                  {fuenteMostrar ? (
+                                    <span 
+                                      style={{ 
+                                        fontSize: "12px", 
+                                        color: fuenteMostrar === "DOF" ? "#059669" : "#6b7280",
+                                        fontWeight: 700,
+                                        textTransform: "uppercase",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "4px"
+                                      }}
+                                      title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
+                                    >
+                                      {fuenteMostrar === "DOF" && (
+                                        <span style={{ fontSize: "14px" }}>📄</span>
+                                      )}
+                                      {fuenteMostrar}
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: "#9ca3af" }}>—</span>
+                                  )}
                                 </td>
 
                                 <td data-label="Fecha de ingreso">
