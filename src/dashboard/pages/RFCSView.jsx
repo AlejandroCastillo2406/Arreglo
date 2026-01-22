@@ -240,22 +240,11 @@ export default function TusRfcsView({ setTab }) {
 
     try {
       const rfc = targetRfcData.rfc;
-      const base = joinUrl(VITE_APP_BACKEND, VITE_PROVEEDORES_EDIT);
-      const url = `${base}/${encodeURIComponent(rfc)}/grupo`;
+      
+      // Usar assignGrupoToRfc del contexto para actualizar todo el estado compartido
+      await assignGrupoToRfc(rfc, assignSelection);
 
-      const token = requireBearer();
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ grupos: assignSelection }),
-      });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      // Actualizar UI localmente
+      // Actualizar UI localmente para reflejar los cambios inmediatamente
       setRows((prev) =>
         prev.map((row) => {
           if (row.rfc === rfc) {
@@ -264,6 +253,9 @@ export default function TusRfcsView({ setTab }) {
           return row;
         })
       );
+
+      // Refrescar datos de RFCs para asegurar consistencia
+      await loadRfcs({ page, force: true });
 
       setIsAssignModalOpen(false);
     } catch (error) {
@@ -525,14 +517,13 @@ const handleCreateGroupSubmit = async () => {
   }
 
   async function handleArchivarRfc(rfc) {
-    if (!window.confirm(`¿Archivar este RFC? No se conciliará ni contará para tu plan. Podrás desarchivarlo después.`)) {
+    if (!window.confirm(`¿Archivar este RFC? No se conciliará ni contará para tu plan.`)) {
       return;
     }
 
     setArchivingRfc(rfc);
     try {
       await archivarRfc(rfc);
-      
       // Refrescar datos
       const info = await loadRfcs({ page, force: true }).catch(() => null);
       if (info) setPageInfo(info);
@@ -559,9 +550,7 @@ const handleCreateGroupSubmit = async () => {
       }
 
       if (filterSat !== "Todos") {
-        // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
-        const estadoMostrar = row.estado_final || row.estado_sat || "";
-        if (estadoMostrar !== filterSat) return false;
+        if ((row.estado_sat || "") !== filterSat) return false;
       }
 
       if (filterOper !== "Todos") {
@@ -699,7 +688,7 @@ const handleCreateGroupSubmit = async () => {
           </div>
 
           <div className="ax-control">
-            <label className="ax-label">Estado</label>
+            <label className="ax-label">Estado SAT</label>
             <SmartSelect
               size="sm"
               value={filterSat}
@@ -820,8 +809,7 @@ const handleCreateGroupSubmit = async () => {
                 <tr>
                   <th>RFC</th>
                   <th>Razón social</th>
-                  <th>Estado</th>
-                  <th>Fuente</th>
+                  <th>Estado SAT</th>
                   <th>Estado operativo</th>
                   <th>Grupo</th>
                   <th>Última actualización</th>
@@ -833,10 +821,7 @@ const handleCreateGroupSubmit = async () => {
                 {rfcsLoading
                   ? null
                   : filteredRows.map((row) => {
-                      // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
-                      const estadoMostrar = row.estado_final || row.estado_sat || "";
-                      const fuenteMostrar = row.fuente_final || (row.estado_sat ? "SAT" : null);
-                      const badgeCls = satToBadge(estadoMostrar);
+                      const badgeCls = satToBadge(row.estado_sat);
 
                       const rowGroups = getGroupsOfRow(row);
                       const currentIndex = groupIndices[row.rfc] || 0;
@@ -848,34 +833,8 @@ const handleCreateGroupSubmit = async () => {
                         <tr key={row.rfc}>
                           <td data-label="RFC">{row.rfc}</td>
                           <td data-label="Razón social">{row.razon_social || "—"}</td>
-                          <td data-label="Estado">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                              <span className={badgeCls}>{estadoMostrar || "—"}</span>
-                            </span>
-                          </td>
-
-                          <td data-label="Fuente">
-                            {fuenteMostrar ? (
-                              <span 
-                                style={{ 
-                                  fontSize: "12px", 
-                                  color: fuenteMostrar === "DOF" ? "#059669" : "#6b7280",
-                                  fontWeight: 700,
-                                  textTransform: "uppercase",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px"
-                                }}
-                                title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
-                              >
-                                {fuenteMostrar === "DOF" && (
-                                  <span style={{ fontSize: "14px" }}>📄</span>
-                                )}
-                                {fuenteMostrar}
-                              </span>
-                            ) : (
-                              <span style={{ color: "#9ca3af" }}>—</span>
-                            )}
+                          <td data-label="Estado SAT">
+                            <span className={badgeCls}>{row.estado_sat || "—"}</span>
                           </td>
 
                           <td data-label="Estado operativo">

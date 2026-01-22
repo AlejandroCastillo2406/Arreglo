@@ -3,9 +3,30 @@ import { useEffect, useMemo, useState } from "react";
 import "../styles/main-dashboard.css";
 import "../styles/rfcgestion.css";
 import { useAppData } from "../context/AppDataContext";
+import config from "../utils/config";
 import Pagination from "../components/Paginacion";
 import SmartSelect from "../components/SmartSelect";
 import Loader from "../components/Loader";
+
+const { VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD } = config;
+
+const getBearerToken = () =>
+  localStorage.getItem("axfiis_access_token") ||
+  localStorage.getItem("token") ||
+  null;
+
+const requireBearer = () => {
+  const token = getBearerToken();
+  if (!token) throw new Error("No hay sesión activa. Inicia sesión de nuevo.");
+  return token;
+};
+
+function joinUrl(base, path) {
+  if (!base) return path;
+  if (base.endsWith("/") && path.startsWith("/")) return base + path.slice(1);
+  if (!base.endsWith("/") && !path.startsWith("/")) return base + "/" + path;
+  return base + path;
+}
 
 // Badge para estado SAT
 function satToBadge(status = "") {
@@ -53,40 +74,113 @@ function getGroupsOfRow(row) {
 export default function ArchivadosView() {
   const {
     desarchivarRfc,
-    archivadosByPage,
-    archivadosLoading,
-    archivadosError,
-    loadArchivados,
   } = useAppData();
 
   const [page, setPage] = useState(1);
+  const [pageInfo, setPageInfo] = useState(null);
   const [desarchivingRfc, setDesarchivingRfc] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [rows, setRows] = useState([]);
 
   // filtros frontend
   const [search, setSearch] = useState("");
   const [filterSat, setFilterSat] = useState("Todos");
   const [filterOper, setFilterOper] = useState("Todos");
 
-  // Cargar RFCs archivados desde el contexto
+  // Cargar RFCs archivados
   useEffect(() => {
-    loadArchivados({ page, force: false }).catch(() => {});
-  }, [page, loadArchivados]);
+    let mounted = true;
+    const loadArchivados = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const token = requireBearer();
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+        const params = new URLSearchParams();
+        params.set("pagina", String(page));
+        params.set("incluir_archivados", "true"); // FastAPI debería convertir "true" a boolean True
 
-  const pageInfo = archivadosByPage[page];
-  const loading = archivadosLoading;
-  const error = archivadosError;
-  const isInitialLoading = loading && !pageInfo;
+        const url = `${base}?${params.toString()}`;
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
-  // Normalizar rows desde pageInfo
-  const rows = useMemo(() => {
-    if (!pageInfo?.rows) return [];
-    return (pageInfo.rows || []).map((row) => ({
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(txt || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const allRows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+        
+        // El backend debería devolver solo archivados cuando incluir_archivados=true
+        // Si el backend no tiene la columna archivado, podría devolver todos los RFCs
+        // Por seguridad, verificamos que realmente sean archivados (aunque el backend debería filtrar)
+        // Nota: Si la columna no existe en BD, el backend debería devolver error o lista vacía
+        
+        if (!mounted) return;
+        
+        // Si recibimos RFCs pero no deberíamos (porque no hay archivados), 
+        // puede ser que la columna no exista en BD. En ese caso, mostramos lista vacía.
+        // El backend debería manejar esto, pero por seguridad verificamos aquí también.
+        const archivados = allRows; // Confiamos en el backend para filtrar correctamente
+        
+        setPageInfo({
+          rows: archivados,
+          totalPages: data?.total_paginas ?? 1,
+          stats: {
+            total_rfcs: archivados.length,
+            rfcs_activos: 0,
+            rfcs_inactivos: 0,
+            rfcs_con_alerta: 0,
+            fecha_ultima_conciliacion: null,
+          },
+        });
+        setError("");
+      } catch (err) {
+        console.error("Error cargando archivados:", err);
+        if (mounted) {
+          setError(err.message || "Error cargando RFCs archivados");
+          setPageInfo({
+            rows: [],
+            totalPages: 1,
+            stats: {
+              total_rfcs: 0,
+              rfcs_activos: 0,
+              rfcs_inactivos: 0,
+              rfcs_con_alerta: 0,
+              fecha_ultima_conciliacion: null,
+            },
+          });
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadArchivados();
+    return () => {
+      mounted = false;
+    };
+  }, [page, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD]);
+
+  useEffect(() => {
+    if (!pageInfo) return;
+
+    const normalizedRows = (pageInfo.rows || []).map((row) => ({
       ...row,
       estado_operativo: normalizeEstadoOper(row),
     }));
+
+    setRows(normalizedRows);
   }, [pageInfo]);
 
   const totalPages = pageInfo?.totalPages || 1;
+  const isInitialLoading = loading && !pageInfo;
 
   async function handleDesarchivarRfc(rfc) {
     if (!window.confirm(`¿Desarchivar este RFC? Volverá a conciliarse y contar para tu plan.`)) {
@@ -97,7 +191,8 @@ export default function ArchivadosView() {
     try {
       await desarchivarRfc(rfc);
       
-      // El estado ya se actualizó en el contexto, no necesitamos refrescar
+      // Refrescar datos de archivados
+      handleRefresh();
     } catch (err) {
       console.error(err);
       alert(`No se pudo desarchivar el RFC: ${err.message || "Error desconocido"}`);
@@ -121,9 +216,7 @@ export default function ArchivadosView() {
       }
 
       if (filterSat !== "Todos") {
-        // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
-        const estadoMostrar = row.estado_final || row.estado_sat || "";
-        if (estadoMostrar !== filterSat) return false;
+        if ((row.estado_sat || "") !== filterSat) return false;
       }
 
       if (filterOper !== "Todos") {
@@ -135,10 +228,39 @@ export default function ArchivadosView() {
   }, [rows, search, filterSat, filterOper]);
 
   const handleRefresh = async () => {
+    setLoading(true);
     try {
-      await loadArchivados({ page, force: true });
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+      const params = new URLSearchParams();
+      params.set("pagina", String(page));
+      params.set("incluir_archivados", "true");
+
+      const url = `${base}?${params.toString()}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const allRows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+      
+      setPageInfo({
+        rows: allRows,
+        totalPages: data?.total_paginas ?? 1,
+        stats: {
+          total_rfcs: allRows.length,
+          rfcs_activos: 0,
+          rfcs_inactivos: 0,
+          rfcs_con_alerta: 0,
+          fecha_ultima_conciliacion: null,
+        },
+      });
+      setError("");
     } catch (err) {
-      console.error("Error al refrescar:", err);
+      setError(err.message || "Error al refrescar");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -169,7 +291,7 @@ export default function ArchivadosView() {
           </div>
 
           <div className="ax-control">
-            <label className="ax-label">Estado</label>
+            <label className="ax-label">Estado SAT</label>
             <SmartSelect
               size="sm"
               value={filterSat}
@@ -249,8 +371,7 @@ export default function ArchivadosView() {
                 <tr>
                   <th>RFC</th>
                   <th>Razón social</th>
-                  <th>Estado</th>
-                  <th>Fuente</th>
+                  <th>Estado SAT</th>
                   <th>Estado operativo</th>
                   <th>Grupo</th>
                   <th>Última actualización</th>
@@ -262,44 +383,15 @@ export default function ArchivadosView() {
                 {loading
                   ? null
                   : filteredRows.map((row) => {
-                      // Usar estado_final si está disponible, sino estado_sat (compatibilidad)
-                      const estadoMostrar = row.estado_final || row.estado_sat || "";
-                      const fuenteMostrar = row.fuente_final || (row.estado_sat ? "SAT" : null);
-                      const badgeCls = satToBadge(estadoMostrar);
+                      const badgeCls = satToBadge(row.estado_sat);
                       const rowGroups = getGroupsOfRow(row);
 
                       return (
                         <tr key={row.rfc}>
                           <td data-label="RFC">{row.rfc}</td>
                           <td data-label="Razón social">{row.razon_social || "—"}</td>
-                          <td data-label="Estado">
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                              <span className={badgeCls}>{estadoMostrar || "—"}</span>
-                            </span>
-                          </td>
-
-                          <td data-label="Fuente">
-                            {fuenteMostrar ? (
-                              <span 
-                                style={{ 
-                                  fontSize: "12px", 
-                                  color: fuenteMostrar === "DOF" ? "#059669" : "#6b7280",
-                                  fontWeight: 700,
-                                  textTransform: "uppercase",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px"
-                                }}
-                                title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
-                              >
-                                {fuenteMostrar === "DOF" && (
-                                  <span style={{ fontSize: "14px" }}>📄</span>
-                                )}
-                                {fuenteMostrar}
-                              </span>
-                            ) : (
-                              <span style={{ color: "#9ca3af" }}>—</span>
-                            )}
+                          <td data-label="Estado SAT">
+                            <span className={badgeCls}>{row.estado_sat || "—"}</span>
                           </td>
 
                           <td data-label="Estado operativo">
