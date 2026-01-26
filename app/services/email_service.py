@@ -539,6 +539,231 @@ El enlace de verificación expirará en 24 horas.
             logger.error(f" Error enviando aviso de vencimiento a {email}: {e}")
             return False
     
+    def enviar_correo_recordatorio_cargar_rfcs(
+        self,
+        email: str,
+        nombre: str,
+        plan_nombre: str,
+        frontend_url: str
+    ) -> bool:
+        """
+        Envía correo recordando al usuario cargar RFCs cuando tiene plan activo
+        pero no ha cargado ningún RFC y hay conciliación disponible
+        """
+        try:
+            cargar_rfcs_url = f"{frontend_url}/app/rfcs"
+
+            html_body = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="UTF-8">
+                <style>
+                    body {{ font-family: Arial, sans-serif; color: #333; }}
+                    .container {{ max-width: 600px; margin: auto; }}
+                    .header {{ background: #1a1a1a; color: white; padding: 20px; text-align: center; }}
+                    .content {{ padding: 20px; background: #f9f9f9; }}
+                    .button {{
+                        display: inline-block;
+                        padding: 12px 24px;
+                        background-color: #1a1a1a;
+                        color: white;
+                        text-decoration: none;
+                        border-radius: 4px;
+                        margin-top: 20px;
+                    }}
+                    .info {{
+                        background-color: #e7f3ff;
+                        border-left: 4px solid #2196F3;
+                        padding: 15px;
+                        margin: 20px 0;
+                    }}
+                    .footer {{ font-size: 12px; color: #666; text-align: center; padding: 20px; }}
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="header">
+                        <h1>Recuerda cargar tus RFCs</h1>
+                    </div>
+                    <div class="content">
+                        <p>Hola {nombre},</p>
+
+                        <p>Te recordamos que tienes un plan activo <strong>{plan_nombre}</strong> en AxFiiS pero aún no has cargado ningún RFC en tu cuenta.</p>
+
+                        <div class="info">
+                            <strong>Hay una nueva conciliación disponible</strong> con información actualizada del SAT y DOF que podrías estar aprovechando.
+                        </div>
+
+                        <div style="text-align: center;">
+                            <a href="{cargar_rfcs_url}" class="button">
+                                Cargar mis RFCs ahora
+                            </a>
+                        </div>
+
+                        <p>Saludos,<br>Equipo AxFiiS</p>
+                    </div>
+                    <div class="footer">
+                        Este es un correo automático, por favor no responder.
+                    </div>
+                </div>
+            </body>
+            </html>
+            """
+
+            text_body = f"""
+Hola {nombre},
+
+Te recordamos que tienes un plan activo {plan_nombre} en AxFiiS pero aún no has cargado ningún RFC en tu cuenta.
+
+Hay una nueva conciliación disponible con información actualizada del SAT y DOF que podrías estar aprovechando.
+
+Cargar mis RFCs ahora: {cargar_rfcs_url}
+
+Saludos,
+Equipo AxFiiS
+            """
+
+            raw_message = self._crear_mensaje_simple(
+                from_email=self.sender_email,
+                to_email=email,
+                subject="Recuerda cargar tus RFCs - Nueva conciliación disponible",
+                html_body=html_body,
+                text_body=text_body
+            )
+
+            self.ses_client.send_raw_email(
+                Source=self.sender_email,
+                Destinations=[email],
+                RawMessage={"Data": raw_message}
+            )
+
+            logger.success(f"Recordatorio de cargar RFCs enviado a {email}")
+            return True
+
+        except Exception as e:
+            logger.error(f" Error enviando recordatorio de cargar RFCs a {email}: {e}")
+            return False
+    
+    def enviar_correo_plan_expirado(
+        self,
+        email: str,
+        nombre: str,
+        plan_anterior_nombre: str,
+        rfcs_desactivados: int,
+        usuarios_desactivados: int,
+        frontend_url: str
+    ) -> bool:
+        """
+        Envía correo notificando que el plan ha expirado y se cambió a plan Free
+        """
+        try:
+            ir_axfiis_url = f"{frontend_url}/app/plan"
+
+            # Construir mensaje de recursos desactivados
+            mensaje_recursos = ""
+            if rfcs_desactivados > 0 and usuarios_desactivados > 0:
+                mensaje_recursos = f"Se han desactivado {rfcs_desactivados} RFCs y {usuarios_desactivados} usuarios para ajustarse a los límites del plan Free."
+            elif rfcs_desactivados > 0:
+                mensaje_recursos = f"Se han desactivado {rfcs_desactivados} RFCs para ajustarse a los límites del plan Free."
+            elif usuarios_desactivados > 0:
+                mensaje_recursos = f"Se han desactivado {usuarios_desactivados} usuarios para ajustarse a los límites del plan Free."
+            else:
+                mensaje_recursos = "No se desactivaron recursos adicionales."
+
+            html_body = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="UTF-8">
+                <style>
+                    body {{ font-family: Arial, sans-serif; color: #333; }}
+                    .container {{ max-width: 600px; margin: auto; }}
+                    .header {{ background: #1a1a1a; color: white; padding: 20px; text-align: center; }}
+                    .content {{ padding: 20px; background: #f9f9f9; }}
+                    .button {{
+                        display: inline-block;
+                        padding: 12px 24px;
+                        background-color: #1a1a1a;
+                        color: white;
+                        text-decoration: none;
+                        border-radius: 4px;
+                        margin-top: 20px;
+                    }}
+                    .warning {{
+                        background-color: #fff3cd;
+                        border-left: 4px solid #ffc107;
+                        padding: 15px;
+                        margin: 20px 0;
+                    }}
+                    .footer {{ font-size: 12px; color: #666; text-align: center; padding: 20px; }}
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="header">
+                        <h1>Tu plan ha expirado</h1>
+                    </div>
+                    <div class="content">
+                        <p>Hola {nombre},</p>
+
+                        <p>Tu plan <strong>{plan_anterior_nombre}</strong> ha expirado y tu cuenta ha sido cambiada automáticamente al plan Free.</p>
+
+                        <div class="warning">
+                            <strong>Importante:</strong><br>
+                            {mensaje_recursos}
+                        </div>
+
+                        <div style="text-align: center;">
+                            <a href="{ir_axfiis_url}" class="button">
+                                Ver mi plan
+                            </a>
+                        </div>
+
+                        <p>Saludos,<br>Equipo AxFiiS</p>
+                    </div>
+                    <div class="footer">
+                        Este es un correo automático, por favor no responder.
+                    </div>
+                </div>
+            </body>
+            </html>
+            """
+
+            text_body = f"""
+Hola {nombre},
+
+Tu plan {plan_anterior_nombre} ha expirado y tu cuenta ha sido cambiada automáticamente al plan Free.
+
+{mensaje_recursos}
+
+Ver mi plan: {ir_axfiis_url}
+
+Saludos,
+Equipo AxFiiS
+            """
+
+            raw_message = self._crear_mensaje_simple(
+                from_email=self.sender_email,
+                to_email=email,
+                subject="Tu plan ha expirado - Cambio a plan Free",
+                html_body=html_body,
+                text_body=text_body
+            )
+
+            self.ses_client.send_raw_email(
+                Source=self.sender_email,
+                Destinations=[email],
+                RawMessage={"Data": raw_message}
+            )
+
+            logger.success(f"Notificación de plan expirado enviada a {email}")
+            return True
+
+        except Exception as e:
+            logger.error(f" Error enviando notificación de plan expirado a {email}: {e}")
+            return False
+    
     def _crear_mensaje_simple(
         self,
         from_email: str,

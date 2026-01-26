@@ -522,28 +522,26 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
             estado_sat = filtros.get("estado_sat")
             if estado_sat and estado_sat != "Todos":
                 # Filtrar por estado_sat, pero considerar tanto DOF como SAT
-                # Si hay DOF más reciente, usar DOF; si no, usar SAT
+                # DOF tiene prioridad si es igual o más reciente que SAT
                 base_query = base_query.filter(
                     or_(
-                        # Si hay DOF y es más reciente que SAT, filtrar por DOF
+                        # Si hay DOF y es igual o más reciente que SAT (o no hay SAT), filtrar por DOF
                         and_(
                             DOFContribuyente.situacion_contribuyente.isnot(None),
                             or_(
                                 Proveedor.fecha_lista.is_(None),
-                                DOFArticulo.fecha_publicacion > Proveedor.fecha_lista
+                                DOFArticulo.fecha_publicacion >= Proveedor.fecha_lista
                             ),
                             DOFContribuyente.situacion_contribuyente == estado_sat
                         ),
-                        # Si no hay DOF o SAT es más reciente, filtrar por SAT
+                        # Si hay SAT y es estrictamente más reciente que DOF (o no hay DOF), filtrar por SAT
                         and_(
                             or_(
                                 DOFContribuyente.situacion_contribuyente.is_(None),
                                 and_(
                                     Proveedor.fecha_lista.isnot(None),
-                                    or_(
-                                        DOFArticulo.fecha_publicacion.is_(None),
-                                        Proveedor.fecha_lista >= DOFArticulo.fecha_publicacion
-                                    )
+                                    DOFArticulo.fecha_publicacion.isnot(None),
+                                    Proveedor.fecha_lista > DOFArticulo.fecha_publicacion
                                 )
                             ),
                             Proveedor.situacion_contribuyente == estado_sat
@@ -585,25 +583,22 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
                 estado_sat = row.estado_sat
                 fecha_sat = row.fecha_sat
                 
-                # Determinar qué estado mostrar: priorizar DOF si es más reciente
+                # Determinar qué estado mostrar: priorizar DOF si es más reciente o igual
+                # DOF tiene prioridad sobre SAT cuando es igual o más reciente
                 estado_final = None
                 fuente_final = None
                 
                 if estado_dof and fecha_dof:
-                    if not fecha_sat or fecha_dof > fecha_sat:
-                        # DOF es más reciente o SAT no existe
+                    if not fecha_sat or fecha_dof >= fecha_sat:
+                        # DOF es más reciente o igual, o SAT no existe - priorizar DOF
                         estado_final = estado_dof
                         fuente_final = "DOF"
-                    elif fecha_sat and fecha_sat >= fecha_dof:
-                        # SAT es más reciente o igual
+                    elif fecha_sat and fecha_sat > fecha_dof:
+                        # SAT es estrictamente más reciente que DOF
                         estado_final = estado_sat
                         fuente_final = "SAT"
-                    else:
-                        # Si hay DOF pero no hay fecha de SAT, usar DOF
-                        estado_final = estado_dof
-                        fuente_final = "DOF"
                 elif estado_sat:
-                    # Solo hay SAT
+                    # Solo hay SAT (no hay DOF)
                     estado_final = estado_sat
                     fuente_final = "SAT"
                 

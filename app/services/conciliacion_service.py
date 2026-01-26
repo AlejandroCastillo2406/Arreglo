@@ -783,7 +783,8 @@ class ConciliacionService(IConciliacionService):
             ).scalar()
             proveedores_data = []
             for tenant_proveedor, proveedor, dof_contribuyente, dof_articulo in proveedores:
-                # Determinar qué estado mostrar: priorizar DOF si es más reciente
+                # Determinar qué estado mostrar: priorizar DOF si es más reciente o igual
+                # DOF tiene prioridad sobre SAT cuando es igual o más reciente
                 estado_dof = dof_contribuyente.situacion_contribuyente if dof_contribuyente else None
                 fecha_dof = dof_articulo.fecha_publicacion if dof_articulo else None
                 estado_sat = proveedor.situacion_contribuyente if proveedor else None
@@ -793,20 +794,16 @@ class ConciliacionService(IConciliacionService):
                 fuente_final = None
                 
                 if estado_dof and fecha_dof:
-                    if not fecha_sat or fecha_dof > fecha_sat:
-                        # DOF es más reciente o SAT no existe
+                    if not fecha_sat or fecha_dof >= fecha_sat:
+                        # DOF es más reciente o igual, o SAT no existe - priorizar DOF
                         estado_final = estado_dof
                         fuente_final = "DOF"
-                    elif fecha_sat and fecha_sat >= fecha_dof:
-                        # SAT es más reciente o igual
+                    elif fecha_sat and fecha_sat > fecha_dof:
+                        # SAT es estrictamente más reciente que DOF
                         estado_final = estado_sat
                         fuente_final = "SAT"
-                    else:
-                        # Si hay DOF pero no hay fecha de SAT, usar DOF
-                        estado_final = estado_dof
-                        fuente_final = "DOF"
                 elif estado_sat:
-                    # Solo hay SAT
+                    # Solo hay SAT (no hay DOF)
                     estado_final = estado_sat
                     fuente_final = "SAT"
                 else:

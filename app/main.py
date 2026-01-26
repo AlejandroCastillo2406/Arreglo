@@ -21,6 +21,8 @@ from app.routes.webhook_routes import router as webhook_router
 from app.routes.dof_routes import router as dof_router
 from app.routes.faq_routes import router as faq_router
 from app.routes.versiones_fuentes_routes import router as versiones_fuentes_router
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 
 @asynccontextmanager
@@ -47,18 +49,77 @@ async def lifespan(app: FastAPI):
         db.close()
         if resultado.get("success"):
             if resultado.get("nueva_version"):
-                logger.info(f"✅ Nueva versión del SAT detectada: {resultado.get('fecha_version')}")
+                logger.info(f"Nueva versión del SAT detectada: {resultado.get('fecha_version')}")
             logger.success("Lista del SAT verificada")
         else:
             logger.warning("No se pudo verificar la lista del SAT")
     except Exception as e:
         logger.error(f"Error al verificar lista del SAT: {e}")
     
+    # Inicializar scheduler para jobs automáticos
+    scheduler = BackgroundScheduler()
+    scheduler.start()
+    
+    # Importar jobs
+    from app.jobs.cron_aviso_vencimiento_plan import cron_aviso_3_dias
+    from app.jobs.recordatorio_cargar_rfcs import cron_recordatorio_cargar_rfcs
+    from app.jobs.archivar_rfcs_inactivos import archivar_rfcs_inactivos_90_dias
+    from app.jobs.procesar_suscripciones_vencidas import procesar_suscripciones_vencidas
+    from app.core.database import SessionLocal
+    
+    # Programar job de aviso de vencimiento de plan (diario a las 9:00 AM)
+    scheduler.add_job(
+        cron_aviso_3_dias,
+        trigger=CronTrigger(hour=9, minute=0),
+        id="cron_aviso_vencimiento_plan",
+        name="Aviso de vencimiento de plan (3 días antes)",
+        replace_existing=True
+    )
+    logger.info("Job programado: Aviso de vencimiento de plan (diario 9:00 AM)")
+    
+    # Programar job de recordatorio cargar RFCs (diario a las 9:30 AM)
+    scheduler.add_job(
+        cron_recordatorio_cargar_rfcs,
+        trigger=CronTrigger(hour=9, minute=30),
+        id="cron_recordatorio_cargar_rfcs",
+        name="Recordatorio cargar RFCs",
+        replace_existing=True
+    )
+    logger.info("Job programado: Recordatorio cargar RFCs (diario 9:30 AM)")
+    
+    # Programar job de archivar RFCs inactivos (diario a las 2:00 AM)
+    scheduler.add_job(
+        archivar_rfcs_inactivos_90_dias,
+        trigger=CronTrigger(hour=2, minute=0),
+        id="cron_archivar_rfcs_inactivos",
+        name="Archivar RFCs inactivos (90 días)",
+        replace_existing=True
+    )
+    logger.info("Job programado: Archivar RFCs inactivos (diario 2:00 AM)")
+    
+    # Programar job de procesar suscripciones vencidas (diario a las 3:00 AM)
+    def ejecutar_procesar_suscripciones():
+        db = SessionLocal()
+        try:
+            procesar_suscripciones_vencidas(db)
+        finally:
+            db.close()
+    
+    scheduler.add_job(
+        ejecutar_procesar_suscripciones,
+        trigger=CronTrigger(hour=3, minute=0),
+        id="cron_procesar_suscripciones_vencidas",
+        name="Procesar suscripciones vencidas",
+        replace_existing=True
+    )
+    logger.info("Job programado: Procesar suscripciones vencidas (diario 3:00 AM)")
+    
     logger.info("Servidor listo para recibir peticiones")    
     yield
     
 
     logger.info("Cerrando aplicación...")
+    scheduler.shutdown()
     logger.success("Aplicación cerrada correctamente")
 
 
