@@ -1006,3 +1006,206 @@
   .rf-empty-actions{ flex-direction: column; }
   .rf-empty-btn{ width: 100%; }
 }
+
+/* =========================
+   MODAL AÑADIR RFC
+   ========================= */
+
+/* Body del modal con margen izquierdo */
+.rf-add-rfc-modal-body {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Campos del formulario con espaciado consistente */
+.rf-add-rfc-field {
+  margin-bottom: 20px;
+}
+
+.rf-add-rfc-field .ax-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #1f2937;
+}
+
+.rf-add-rfc-field .ax-input {
+  width: 100%;
+  margin-top: 0;
+}
+
+/* Campo de grupo con ancho reducido */
+.rf-add-rfc-group-field {
+  margin-bottom: 20px;
+}
+
+/* Estilos base reutilizables para rf-group-cell en modales */
+.rf-group-cell--modal {
+  width: 100%;
+}
+
+.rf-group-cell--modal .rf-carousel-top {
+  width: 100%;
+}
+
+/* Específico para modal de añadir RFC */
+.rf-add-rfc-group-field .rf-group-cell--modal {
+  max-width: 280px;
+}
+
+.rf-add-rfc-group-field .rf-group-cell--modal .rf-carousel-text {
+  max-width: 200px;
+}
+
+/* Específico para modal de crear usuario */
+.ax-control .rf-group-cell--modal {
+  max-width: 100px;
+}
+
+.ax-control .rf-group-cell--modal .rf-carousel-text {
+  max-width: 70px;
+}
+
+/* Mensajes de error/éxito en el modal */
+.rf-add-rfc-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  border: 1px solid;
+  background: #fff;
+}
+
+.rf-add-rfc-alert--error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.rf-add-rfc-alert--warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.rf-add-rfc-alert-content {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rf-add-rfc-alert-icon {
+  font-size: 18px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.rf-add-rfc-alert-message {
+  font-size: 14px;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.rf-add-rfc-alert-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: opacity 0.2s, background 0.2s;
+}
+
+.rf-add-rfc-alert-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* Estilos para el wizard de crear usuario */
+.rf-wizard-steps {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  padding: 0 8px;
+  position: relative;
+}
+
+.rf-wizard-steps::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: var(--border, #e0e0e0);
+  z-index: 0;
+}
+
+.rf-wizard-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+}
+
+.rf-wizard-step-number {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 16px;
+  background: var(--bg-muted, #f5f5f5);
+  color: var(--text-muted, #999);
+  border: 2px solid var(--border, #e0e0e0);
+  transition: all 0.3s ease;
+}
+
+.rf-wizard-step--active .rf-wizard-step-number {
+  background: var(--brand, #0066cc);
+  color: white;
+  border-color: var(--brand, #0066cc);
+}
+
+.rf-wizard-step--current .rf-wizard-step-number {
+  background: var(--brand, #0066cc);
+  color: white;
+  border-color: var(--brand, #0066cc);
+  box-shadow: 0 0 0 4px rgba(0, 102, 204, 0.1);
+}
+
+.rf-wizard-step-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted, #999);
+  text-align: center;
+  transition: color 0.3s ease;
+}
+
+.rf-wizard-step--active .rf-wizard-step-label {
+  color: var(--text, #333);
+}
+
+.rf-wizard-step--current .rf-wizard-step-label {
+  color: var(--brand, #0066cc);
+  font-weight: 600;
+}

@@ -46,10 +46,10 @@ export default function RfcsGestionPage() {
 
       {tab === "tus" ? (
         <TusRfcsView setTab={setTab} />
-      ) : tab === "archivados" ? (
-        <ArchivadosView />
-      ) : (
+      ) : tab === "cargar" ? (
         <UploadView />
+      ) : (
+        <ArchivadosView />
       )}
     </>
   );
