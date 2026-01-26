@@ -292,9 +292,6 @@ export default function ArchivadosView() {
                                 }}
                                 title={fuenteMostrar === "DOF" ? "Diario Oficial de la Federación (prioridad sobre SAT)" : "SAT - Lista del SAT (Artículo 69-B)"}
                               >
-                                {fuenteMostrar === "DOF" && (
-                                  <span style={{ fontSize: "14px" }}>📄</span>
-                                )}
                                 {fuenteMostrar}
                               </span>
                             ) : (

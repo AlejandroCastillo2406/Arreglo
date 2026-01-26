@@ -535,10 +535,15 @@ export function AppDataProvider({ children }) {
     [conciliacionesByPage, VITE_APP_BACKEND, VITE_CONCILIACION_HISTORIAL]
   );
 
-  /** ---------- RFCs (vista “Tus RFCs”) ---------- */
+  /** ---------- RFCs (vista "Tus RFCs") ---------- */
   const [rfcsByKey, setRfcsByKey] = useState({});
   const [rfcsLoading, setRfcsLoading] = useState(false);
   const [rfcsError, setRfcsError] = useState("");
+
+  /** ---------- RFCs Archivados ---------- */
+  const [archivadosByPage, setArchivadosByPage] = useState({});
+  const [archivadosLoading, setArchivadosLoading] = useState(false);
+  const [archivadosError, setArchivadosError] = useState("");
 
   function makeRfcsCacheKey(page, gruposArr) {
     const sorted = [...(gruposArr || [])].sort((a, b) => a.localeCompare(b));
@@ -712,6 +717,206 @@ export function AppDataProvider({ children }) {
       return resultados;
     },
     [VITE_APP_BACKEND, VITE_AGREGAR_PROVEEDOR, loadStats, loadAlertas, loadRfcs]
+  );
+
+  /** ---------- CARGAR RFCs ARCHIVADOS ---------- */
+  const loadArchivados = useCallback(
+    async ({ page = 1, force = false } = {}) => {
+      if (archivadosByPage[page] && !force) return archivadosByPage[page];
+
+      try {
+        setArchivadosLoading(true);
+        setArchivadosError("");
+
+        const token = requireBearer();
+        const base = joinUrl(VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD);
+        const params = new URLSearchParams();
+        params.set("pagina", String(page));
+        params.set("incluir_archivados", "true");
+
+        const url = `${base}?${params.toString()}`;
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        }
+
+        const data = await res.json();
+        const rows = Array.isArray(data?.rfcs) ? data.rfcs : [];
+
+        const pageInfo = {
+          rows,
+          totalPages: data?.total_paginas ?? 1,
+          stats: {
+            total_rfcs: rows.length,
+            rfcs_activos: 0,
+            rfcs_inactivos: 0,
+            rfcs_con_alerta: 0,
+            fecha_ultima_conciliacion: null,
+          },
+        };
+
+        setArchivadosByPage((prev) => ({ ...prev, [page]: pageInfo }));
+        return pageInfo;
+      } catch (e) {
+        setArchivadosError(friendlyApiError(e?.message || "Error cargando RFCs archivados"));
+        throw e;
+      } finally {
+        setArchivadosLoading(false);
+      }
+    },
+    [archivadosByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD]
+  );
+
+  /** ---------- ARCHIVAR/DESARCHIVAR RFC ---------- */
+  const archivarRfc = useCallback(
+    async (rfc) => {
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
+      const url = `${base}/${encodeURIComponent(rfc)}/archivar`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      // Actualizar estado local: remover de RFCs activos y agregar a archivados
+      setRfcsByKey((prev) => {
+        const next = {};
+        for (const [key, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+          const newRows = rows.filter((row) => row.rfc !== rfc);
+          
+          // Actualizar stats si el RFC estaba en esta página
+          let newStats = pageInfo.stats;
+          const existed = rows.some((row) => row.rfc === rfc);
+          if (existed && pageInfo.stats) {
+            newStats = {
+              ...pageInfo.stats,
+              total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
+              rfcs_activos: Math.max(0, (pageInfo.stats.rfcs_activos || 0) - 1),
+            };
+          }
+
+          next[key] = { ...pageInfo, rows: newRows, stats: newStats };
+        }
+        return next;
+      });
+
+      // Agregar a archivados (si tenemos datos del RFC, los agregamos)
+      // Buscar el RFC en todas las páginas de activos para obtener sus datos
+      let rfcData = null;
+      for (const pageInfo of Object.values(rfcsByKey)) {
+        const found = pageInfo.rows?.find((row) => row.rfc === rfc);
+        if (found) {
+          rfcData = found;
+          break;
+        }
+      }
+
+      // Si encontramos el RFC, agregarlo a la primera página de archivados
+      if (rfcData) {
+        setArchivadosByPage((prev) => {
+          const firstPage = prev[1] || { rows: [], totalPages: 1, stats: {} };
+          const newRows = [rfcData, ...firstPage.rows];
+          return {
+            ...prev,
+            1: {
+              ...firstPage,
+              rows: newRows,
+              stats: {
+                ...firstPage.stats,
+                total_rfcs: newRows.length,
+              },
+            },
+          };
+        });
+      } else {
+        // Si no lo encontramos, recargar la primera página de archivados
+        loadArchivados({ page: 1, force: true }).catch(() => {});
+      }
+
+      // Actualizar stats y alertas (solo estas llamadas, no recargar RFCs)
+      try {
+        await Promise.all([
+          loadStats({ force: true }),
+          loadAlertas({ page: 1, force: true }),
+        ]);
+      } catch (e) {
+        console.error("Error refrescando stats/alertas tras archivar:", e);
+      }
+
+      return data;
+    },
+    [VITE_APP_BACKEND, loadStats, loadAlertas, rfcsByKey, loadArchivados]
+  );
+
+  const desarchivarRfc = useCallback(
+    async (rfc) => {
+      const token = requireBearer();
+      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
+      const url = `${base}/${encodeURIComponent(rfc)}/desarchivar`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+      }
+
+      const data = await res.json();
+
+      // Actualizar estado local: remover de archivados
+      setArchivadosByPage((prev) => {
+        const next = {};
+        for (const [page, pageInfo] of Object.entries(prev)) {
+          const rows = Array.isArray(pageInfo.rows) ? pageInfo.rows : [];
+          const newRows = rows.filter((row) => row.rfc !== rfc);
+          
+          let newStats = pageInfo.stats;
+          const existed = rows.some((row) => row.rfc === rfc);
+          if (existed && pageInfo.stats) {
+            newStats = {
+              ...pageInfo.stats,
+              total_rfcs: Math.max(0, (pageInfo.stats.total_rfcs || 0) - 1),
+            };
+          }
+
+          next[page] = { ...pageInfo, rows: newRows, stats: newStats };
+        }
+        return next;
+      });
+
+      // El RFC desarchivado volverá a aparecer en la próxima carga de RFCs activos
+      // No lo agregamos manualmente porque necesitaríamos recargar desde el backend
+      // para tener los datos actualizados
+
+      // Actualizar stats y alertas (solo estas llamadas)
+      try {
+        await Promise.all([
+          loadStats({ force: true }),
+          loadAlertas({ page: 1, force: true }),
+        ]);
+      } catch (e) {
+        console.error("Error refrescando stats/alertas tras desarchivar:", e);
+      }
+
+      return data;
+    },
+    [VITE_APP_BACKEND, loadStats, loadAlertas]
   );
 
   /** ---------- GRUPOS RFC ---------- */
@@ -1208,6 +1413,68 @@ export function AppDataProvider({ children }) {
     [VITE_APP_BACKEND]
   );
 
+  // ---------- ACTUALIZACIÓN AUTOMÁTICA SIN REFRESH ----------
+  // Polling automático y recarga al volver a la pestaña para mantener datos actualizados
+  useEffect(() => {
+    const token = getBearerToken();
+    if (!token || !me) return;
+
+    let intervalId = null;
+    let isPageVisible = true;
+
+    const refreshData = async () => {
+      if (!isPageVisible) return;
+      
+      try {
+        const myGroups = normalizeGroupsParam(me?.grupos);
+        const hasGroups = myGroups.length > 0;
+
+        // Actualizar alertas según el modo
+        if (hasGroups) {
+          await loadAlertasTodos({ force: true, grupos: myGroups }).catch(() => {});
+        } else {
+          // Actualizar stats y alertas de la primera página
+          await Promise.all([
+            loadStats({ force: true }).catch(() => {}),
+            loadAlertas({ page: 1, force: true }).catch(() => {}),
+          ]);
+        }
+
+        // Actualizar RFCs de la primera página si hay datos cargados
+        const firstPageKey = Object.keys(rfcsByKey)[0];
+        if (firstPageKey) {
+          const pageMatch = firstPageKey.match(/^(\d+)\|/);
+          if (pageMatch) {
+            const page = parseInt(pageMatch[1], 10);
+            await loadRfcs({ page, force: true, grupos: hasGroups ? myGroups : undefined }).catch(() => {});
+          }
+        }
+      } catch (error) {
+        // Silenciar errores de actualización automática
+        console.debug("Error en actualización automática:", error);
+      }
+    };
+
+    // Polling cada 60 segundos
+    intervalId = setInterval(refreshData, 60000);
+
+    // Recargar cuando el usuario vuelve a la pestaña
+    const handleVisibilityChange = () => {
+      isPageVisible = !document.hidden;
+      if (isPageVisible) {
+        refreshData();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    // Limpiar al desmontar
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [me, loadAlertas, loadAlertasTodos, loadStats, loadRfcs, rfcsByKey]);
+
   const value = {
     // stats
     stats: stats || {
@@ -1245,9 +1512,17 @@ export function AppDataProvider({ children }) {
     rfcsError,
     loadRfcs,
 
+    // archivados
+    archivadosByPage,
+    archivadosLoading,
+    archivadosError,
+    loadArchivados,
+
     // proveedores
     deleteProveedorGlobal,
     addProveedoresGlobal,
+    archivarRfc,
+    desarchivarRfc,
 
     // grupos
     grupos,
