@@ -29,6 +29,8 @@ const {
   VITE_CREATE_USER,
 } = config;
 
+const RFCS_BASE_PATH = (VITE_PROVEEDORES_EDIT || "api/v1/conciliacion/rfcs").toString().trim().replace(/^\/+/, "") || "api/v1/conciliacion/rfcs";
+
 
 
 function friendlyApiError(raw = "") {
@@ -864,7 +866,7 @@ export function AppDataProvider({ children }) {
   const desarchivarRfc = useCallback(
     async (rfc) => {
       const token = requireBearer();
-      const base = joinUrl(VITE_APP_BACKEND, "/api/v1/conciliacion/rfcs");
+      const base = joinUrl(VITE_APP_BACKEND, RFCS_BASE_PATH);
       const url = `${base}/${encodeURIComponent(rfc)}/desarchivar`;
 
       const res = await fetch(url, {
@@ -1417,6 +1419,41 @@ export function AppDataProvider({ children }) {
   // El usuario actualiza manualmente con el botón de refresh del dashboard.
   // Polling y visibilitychange desactivados; modal de inactividad opcional en DashboardPage.
 
+  // Limpiar caché del context al cerrar sesión (cambiar de cuenta)
+  const clearCache = useCallback(() => {
+    setMe(null);
+    setMeError("");
+    setTenantMe(null);
+    setTenantMeError("");
+    setStats(null);
+    setStatsError("");
+    setAlertasByPage({});
+    setAlertasError("");
+    setAlertasTodosProjected({});
+    setAlertasTodosError("");
+    setConciliacionesByPage({});
+    setConciliacionesError("");
+    setRfcsByKey({});
+    setRfcsError("");
+    setArchivadosByPage({});
+    setArchivadosError("");
+    setGrupos([]);
+    setGruposError("");
+    setGruposLoaded(false);
+    setPlans([]);
+    setPlansError("");
+    setPlansLoaded(false);
+    setMyPlan(null);
+    setMyPlanError("");
+    setMyPlanLoaded(false);
+    setFaqs([]);
+    setFaqsError("");
+    setFaqsLoaded(false);
+    setUsers([]);
+    setUsersError("");
+    setUsersLoaded(false);
+  }, []);
+
   const value = {
     // stats
     stats: stats || {
@@ -1518,6 +1555,7 @@ export function AppDataProvider({ children }) {
 
     // helpers (si los ocupas en UI)
     getBearerHeaders,
+    clearCache,
   };
 
   return (

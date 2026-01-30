@@ -7,7 +7,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
     `ax-nav-item ${isActive ? "ax-nav-item--active" : ""}`.trim();
 
   const { logout } = useAuth();
-  const { me: user } = useAppData();
+  const { me: user, clearCache } = useAppData();
   const navigate = useNavigate();
 
   const allowed = useMemo(() => {
@@ -17,6 +17,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const can = (screen) => allowed.has(String(screen).toUpperCase());
 
   const handleLogout = () => {
+    clearCache?.();
     logout();
     setMobileOpen(false);
     navigate("/", { replace: true });

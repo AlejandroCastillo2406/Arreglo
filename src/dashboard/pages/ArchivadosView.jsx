@@ -77,13 +77,15 @@ export default function ArchivadosView() {
   const error = archivadosError;
   const isInitialLoading = loading && !pageInfo;
 
-  // Normalizar rows desde pageInfo
+  // Normalizar rows desde pageInfo; solo mostrar RFCs archivados (por si el backend devuelve más)
   const rows = useMemo(() => {
     if (!pageInfo?.rows) return [];
-    return (pageInfo.rows || []).map((row) => ({
-      ...row,
-      estado_operativo: normalizeEstadoOper(row),
-    }));
+    return (pageInfo.rows || [])
+      .filter((row) => row.archivado === true)
+      .map((row) => ({
+        ...row,
+        estado_operativo: normalizeEstadoOper(row),
+      }));
   }, [pageInfo]);
 
   const totalPages = pageInfo?.totalPages || 1;
