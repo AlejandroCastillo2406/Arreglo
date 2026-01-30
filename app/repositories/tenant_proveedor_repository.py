@@ -613,7 +613,8 @@ class TenantProveedorRepository(BaseRepository, ITenantProveedorRepository):
                     "fecha_dof": fecha_dof.date() if fecha_dof else None,
                     "fecha_sat": fecha_sat.date() if fecha_sat else None,
                     "grupos": row.grupos or [],
-                    "fecha_ultima_actualizacion": row.fecha_ultima_actualizacion
+                    "fecha_ultima_actualizacion": row.fecha_ultima_actualizacion,
+                    "archivado": getattr(row, "archivado", False),
                 })
 
             total_paginas = (
