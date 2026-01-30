@@ -91,6 +91,26 @@ export default function DashboardPage() {
   const myGroups = Array.isArray(me?.grupos) ? me.grupos : [];
   const hasGroups = myGroups.length > 0;
 
+  // Función para obtener nombre del rol
+  const rolIdToName = (rolId) => {
+    switch (rolId) {
+      case "5412add3-0078-45fb-a1cd-5b85fdd9b3e3":
+        return "Admin";
+      case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
+        return "Editor";
+      case "5113b807-e6ff-4c09-806a-e24c5df418a5":
+        return "Viewer";
+      default:
+        return "—";
+    }
+  };
+
+  // Verificar si es Viewer o Editor
+  const roleName = useMemo(() => rolIdToName(me?.rol_id), [me?.rol_id]);
+  const isViewerOrEditor = ["Viewer", "Editor"].includes(roleName);
+  // Ocultar excedentes si tiene grupos O si es Viewer/Editor (sin grupos)
+  const shouldHideExcedentes = hasGroups || isViewerOrEditor;
+
   const gruposKey = useMemo(() => {
     return [...myGroups].sort((a, b) => a.localeCompare(b)).join(",");
   }, [myGroups]);
@@ -311,7 +331,7 @@ export default function DashboardPage() {
       {/* ============================
            MODO SIN GRUPOS: TODO IGUAL + columna "Grupos"
          ============================ */}
-      {!hasGroups && (
+      {!shouldHideExcedentes && (
         <>
           {!overLimit && isFreePlan && (
             <div className="ax-alert ax-alert--info">
@@ -375,7 +395,7 @@ export default function DashboardPage() {
                 <button
                   className="ax-btn ax-btn--ghost ax-btn-dr"
                   onClick={() => {
-                    if (!hasGroups) setExcedentesOpen(true);
+                    if (!shouldHideExcedentes) setExcedentesOpen(true);
                   }}
                 >
                   Pagar excedentes
@@ -1125,7 +1145,7 @@ export default function DashboardPage() {
       )}
 
       {/* Modals */}
-      {!hasGroups && (
+      {!shouldHideExcedentes && (
         <ExcedentesModal
           open={excedentesOpen}
           onClose={() => setExcedentesOpen(false)}
