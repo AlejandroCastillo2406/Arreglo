@@ -1413,67 +1413,9 @@ export function AppDataProvider({ children }) {
     [VITE_APP_BACKEND]
   );
 
-  // ---------- ACTUALIZACIÓN AUTOMÁTICA SIN REFRESH ----------
-  // Polling automático y recarga al volver a la pestaña para mantener datos actualizados
-  useEffect(() => {
-    const token = getBearerToken();
-    if (!token || !me) return;
-
-    let intervalId = null;
-    let isPageVisible = true;
-
-    const refreshData = async () => {
-      if (!isPageVisible) return;
-      
-      try {
-        const myGroups = normalizeGroupsParam(me?.grupos);
-        const hasGroups = myGroups.length > 0;
-
-        // Actualizar alertas según el modo
-        if (hasGroups) {
-          await loadAlertasTodos({ force: true, grupos: myGroups }).catch(() => {});
-        } else {
-          // Actualizar stats y alertas de la primera página
-          await Promise.all([
-            loadStats({ force: true }).catch(() => {}),
-            loadAlertas({ page: 1, force: true }).catch(() => {}),
-          ]);
-        }
-
-        // Actualizar RFCs de la primera página si hay datos cargados
-        const firstPageKey = Object.keys(rfcsByKey)[0];
-        if (firstPageKey) {
-          const pageMatch = firstPageKey.match(/^(\d+)\|/);
-          if (pageMatch) {
-            const page = parseInt(pageMatch[1], 10);
-            await loadRfcs({ page, force: true, grupos: hasGroups ? myGroups : undefined }).catch(() => {});
-          }
-        }
-      } catch (error) {
-        // Silenciar errores de actualización automática
-        console.debug("Error en actualización automática:", error);
-      }
-    };
-
-    // Polling cada 60 segundos
-    intervalId = setInterval(refreshData, 60000);
-
-    // Recargar cuando el usuario vuelve a la pestaña
-    const handleVisibilityChange = () => {
-      isPageVisible = !document.hidden;
-      if (isPageVisible) {
-        refreshData();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    // Limpiar al desmontar
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [me, loadAlertas, loadAlertasTodos, loadStats, loadRfcs, rfcsByKey]);
+  // ---------- ACTUALIZACIÓN AUTOMÁTICA DESACTIVADA (Opción C) ----------
+  // El usuario actualiza manualmente con el botón de refresh del dashboard.
+  // Polling y visibilitychange desactivados; modal de inactividad opcional en DashboardPage.
 
   const value = {
     // stats

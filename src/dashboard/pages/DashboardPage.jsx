@@ -1,16 +1,18 @@
 // src/pages/DashboardPage.jsx
 // Página principal del dashboard: muestra métricas y alertas recientes
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import "../styles/main-dashboard.css";
 import Pagination from "../components/Paginacion";
 import RFCHistoricoModal from "../components/RFCHistoricoModal";
 import ExcedentesModal from "../components/ExcedentesModal";
 import PlanExpiredModal from "../components/PlanExpiredModal";
+import ConfirmModal from "../components/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
 import Loader from "../components/Loader";
 import { Link } from "react-router-dom";
 import InfoTooltip from "../components/InfoTooltip";
+import { RefreshCw } from "lucide-react";
 
 function statusToBadge(status = "") {
   const s = (status || "").toLowerCase();
@@ -74,6 +76,9 @@ export default function DashboardPage() {
   const [rfcOpen, setRfcOpen] = useState("");
   const [excedentesOpen, setExcedentesOpen] = useState(false);
   const [planExpiredOpen, setPlanExpiredOpen] = useState(false);
+  const [inactivityModalOpen, setInactivityModalOpen] = useState(false);
+  const [refreshLoading, setRefreshLoading] = useState(false);
+  const lastActivityRef = useRef(Date.now());
 
   // sorting
   const [sortField, setSortField] = useState("fecha"); // 'rfc' | 'estatus' | 'fecha'
@@ -309,20 +314,53 @@ export default function DashboardPage() {
   }, [hasGroups, prov, selectedGroups, gruposKey]);
 
   // Botón: fuerza recarga (según modo)
-  const handleRefreshAll = async () => {
+  const handleRefreshAll = useCallback(async () => {
+    setRefreshLoading(true);
     try {
       if (hasGroups) {
         await loadAlertasTodos({ force: true, grupos: myGroups });
-        return;
+      } else {
+        await Promise.all([
+          loadStats({ force: true }),
+          loadAlertas({ page, force: true }),
+        ]);
       }
-      await Promise.all([
-        loadStats({ force: true }),
-        loadAlertas({ page, force: true }),
-      ]);
+      lastActivityRef.current = Date.now();
     } catch {
       // errores ya se guardan en statsError/alertasError/alertasTodosError
+    } finally {
+      setRefreshLoading(false);
     }
-  };
+  }, [hasGroups, myGroups, page, loadStats, loadAlertas, loadAlertasTodos]);
+
+  // Actividad del usuario (para modal de inactividad)
+  useEffect(() => {
+    const updateActivity = () => {
+      lastActivityRef.current = Date.now();
+    };
+    window.addEventListener("mousemove", updateActivity);
+    window.addEventListener("keydown", updateActivity);
+    window.addEventListener("click", updateActivity);
+    return () => {
+      window.removeEventListener("mousemove", updateActivity);
+      window.removeEventListener("keydown", updateActivity);
+      window.removeEventListener("click", updateActivity);
+    };
+  }, []);
+
+  // Modal de inactividad: después de 5 min sin actividad (solo si la pestaña está visible)
+  const INACTIVITY_MS = 5 * 60 * 1000;
+  const CHECK_INTERVAL_MS = 60 * 1000;
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.hidden || inactivityModalOpen) return;
+      if (Date.now() - lastActivityRef.current >= INACTIVITY_MS) {
+        setInactivityModalOpen(true);
+        lastActivityRef.current = Date.now();
+      }
+    }, CHECK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [inactivityModalOpen]);
 
   return (
     <>
@@ -427,17 +465,24 @@ export default function DashboardPage() {
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button
+                type="button"
                 className="ax-btn ax-btn--ghost ax-btn-dr"
                 onClick={handleRefreshAll}
+                disabled={refreshLoading}
+                title="Actualizar datos del dashboard"
                 style={{
-                  width: "40px",
-                  height: "40px",
-                  fontSize: "18px",
-                  marginRight: "5px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 14,
                 }}
-                title="Actualizar"
               >
-                ↻
+                <RefreshCw
+                  size={18}
+                  style={{ flexShrink: 0 }}
+                  className={refreshLoading ? "ax-spin" : undefined}
+                />
+                <span>Actualizar datos</span>
               </button>
             </div>
           </div>
@@ -769,12 +814,24 @@ export default function DashboardPage() {
                 )}
 
                 <button
+                  type="button"
                   className="ax-btn ax-btn--ghost ax-btn-dr"
                   onClick={handleRefreshAll}
-                  style={{ width: 40, height: 40, fontSize: 18 }}
-                  title="Actualizar"
+                  disabled={refreshLoading}
+                  title="Actualizar datos del dashboard"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 14,
+                  }}
                 >
-                  ↻
+                  <RefreshCw
+                    size={18}
+                    style={{ flexShrink: 0 }}
+                    className={refreshLoading ? "ax-spin" : undefined}
+                  />
+                  <span>Actualizar datos</span>
                 </button>
               </div>
             </div>
@@ -1163,6 +1220,24 @@ export default function DashboardPage() {
         planData={tenantMe}
         onClose={() => setPlanExpiredOpen(false)}
         //onCloseSession={logout}
+      />
+
+      {/* Modal de inactividad: ofrecer actualizar datos después de 5 min sin actividad */}
+      <ConfirmModal
+        open={inactivityModalOpen}
+        title="Actualizar datos"
+        description="Llevas un rato sin actividad. ¿Deseas actualizar la información del dashboard?"
+        confirmText="Actualizar ahora"
+        cancelText="Más tarde"
+        loading={refreshLoading}
+        onConfirm={async () => {
+          await handleRefreshAll();
+          setInactivityModalOpen(false);
+        }}
+        onClose={() => {
+          setInactivityModalOpen(false);
+          lastActivityRef.current = Date.now();
+        }}
       />
 
       {/* errors */}

@@ -1202,3 +1202,11 @@ body{
   background: rgba(220,38,38,.08);
   border-color: rgba(220,38,38,.18);
 }
+
+/* Icono de refresh girando */
+.ax-spin {
+  animation: ax-spin-kf 0.7s linear infinite;
+}
+@keyframes ax-spin-kf {
+  to { transform: rotate(360deg); }
+}
