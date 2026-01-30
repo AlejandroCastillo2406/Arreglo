@@ -1,0 +1,465 @@
+/* Usuarios-page */
+
+/* Grid de tiles (cards pequeñas) */
+.ax-tiles{ display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; margin-bottom:16px; }
+.ax-tile{ display:flex; gap:12px; align-items:flex-start; border:1px solid var(--panel-border); border-radius:14px; padding:14px; background:#fff; box-shadow:var(--shadow); }
+.ax-tile-icon{ width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:#f3f6ff; font-size:18px; }
+.ax-tile-title{ font-weight:700; font-size:14px; }
+.ax-tile-desc{ font-size:12px; color:var(--muted); margin-top:4px; }
+
+/* Tabla de usuarios con filas compactas */
+.ax-table--users thead th{ background:#fbfcff; }
+.ax-table--users tbody td{ padding-top:10px; padding-bottom:10px; }
+
+/* Bullets list */
+.ax-bullets{ list-style:none; padding:0; margin:8px 0 0; display:flex; flex-direction:column; gap:8px; font-size:14px; }
+.ax-bullets li{ display:flex; align-items:center; gap:8px; }
+
+/* Botón éxito para agregar usuario */
+.ax-btn--success{ background:#16a34a; color:#fff; }
+.ax-btn--success:hover{ filter: brightness(1.05); }
+
+/* =========================
+   ERRORES FORM (MODAL)
+   ========================= */
+
+.ax-help.ax-help--error,
+.ax-form-error,
+.users-form-error {
+  color: #ef4444 !important; /* rojo */
+  font-size: 12px;
+  margin-top: 6px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+/* Si quieres que el input se marque cuando hay error */
+.ax-input.ax-input--error,
+select.ax-input.ax-input--error {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
+/* contenedor para input con icono (ojo) */
+.ax-input-wrap {
+  position: relative;
+}
+
+.ax-input-wrap .ax-input {
+  padding-right: 42px; /* espacio para el ojo */
+}
+
+/* botón del ojo */
+.ax-pass-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #6b7280; /* gris */
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ax-pass-toggle:hover {
+  color: #111827;
+}
+
+
+@media (max-width: 1100px){
+  .ax-tiles{ grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px){
+  .ax-tiles{ grid-template-columns: 1fr; }
+}
+
+
+@media (max-width: 760px) {
+  .ax-table-wrap {
+    overflow: visible; /* dejamos que se vea tipo cards */
+  }
+
+  .ax-table--users thead {
+    display: none; /* ocultamos header en móvil */
+  }
+
+  .ax-table--users,
+  .ax-table--users tbody,
+  .ax-table--users tr,
+  .ax-table--users td {
+    display: block;
+    width: 100%;
+  }
+
+  .ax-table--users tbody tr {
+    background: #fff;
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+    padding: 10px 12px;
+  }
+
+  .ax-table--users tbody td {
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
+  }
+
+  .ax-table--users tbody td:last-child {
+    border-bottom: none;
+    padding-bottom: 4px;
+  }
+
+  /* label (data-label) a la izquierda */
+  .ax-table--users tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: .02em;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  /* Subgrupos: que no se rompa feo en móvil */
+  .ax-table--users td[data-label="Subgrupos"] .rf-group-cell {
+    align-items: flex-start;
+  }
+
+  .ax-table--users td[data-label="Subgrupos"] .rf-carousel-top {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ax-table--users td[data-label="Subgrupos"] .rf-carousel-text,
+  .ax-table--users td[data-label="Subgrupos"] .rf-no-group {
+    max-width: calc(100% - 36px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Acción: que el botón se vea bien */
+  .ax-table--users td[data-label="Acción"] .ax-link {
+    padding: 8px 0;
+  }
+}
+
+/* Extra pequeño (teléfonos muy chicos) */
+@media (max-width: 420px) {
+  .ax-table--users tbody tr {
+    padding: 10px;
+  }
+
+  .ax-table--users tbody td {
+    padding: 8px 0;
+  }
+}
+
+/* =========================
+   HEADER "Usuarios y accesos" responsive
+   ========================= */
+
+.ax-card.ax-card--row.ax-card--flush{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* acciones: que no se aplasten */
+.ax-card.ax-card--row.ax-card--flush .ax-actions{
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap; /* permite que bajen si no caben */
+  justify-content: flex-end;
+}
+
+/* en móviles: apilar título + botones */
+@media (max-width: 760px){
+  .ax-card.ax-card--row.ax-card--flush{
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ax-card.ax-card--row.ax-card--flush .ax-actions{
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  /* botones full width para que se vean como en tu captura */
+  .ax-card.ax-card--row.ax-card--flush .ax-actions .ax-btn{
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* texto del lado izquierdo: que no se vea apretado */
+  .ax-card.ax-card--row.ax-card--flush .ax-page-title{
+    margin-bottom: 4px;
+  }
+}
+
+/* extra pequeño: reduce padding si se ve muy grande */
+@media (max-width: 420px){
+  .ax-card.ax-card--row.ax-card--flush{
+    gap: 10px;
+  }
+}
+
+
+ /* ========== Dots + boxes (homogéneo) ========== */
+  .ax-pw-box{
+    border:1px solid rgba(34,197,94,.28);
+    background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+    border-radius:16px;
+    padding:12px;
+  }
+  .ax-pw-title{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-weight:900;
+    font-size:13px;
+    margin-bottom:8px;
+    color:#111827;
+  }
+  .ax-pw-title-ic{
+    width:26px; height:26px;
+    border-radius:10px;
+    display:grid;
+    place-items:center;
+    border:1px solid rgba(34,197,94,.25);
+    background: rgba(34,197,94,.10);
+    color:#14532d;
+  }
+  .ax-pw-rules{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap:8px 12px;
+  }
+  .ax-pw-rule{ display:flex; align-items:center; gap:10px; }
+  .ax-pw-dot{
+    width:12px; height:12px; border-radius:999px;
+    background:#e5e7eb;
+    box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
+    transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .ax-pw-dot.is-ok{
+    background: #22c55e;
+    box-shadow: 0 10px 24px rgba(34,197,94,.22);
+    transform: scale(1.08);
+  }
+  .ax-pw-text{
+    font-size:12px;
+    color:#6b7280;
+    transition: color .18s ease;
+    font-weight:650;
+  }
+  .ax-pw-text.is-ok{
+    color:#14532d;
+    font-weight:900;
+  }
+  @media (max-width:520px){
+    .ax-pw-rules{ grid-template-columns: 1fr; }
+  }
+
+  /* ✅ Fix modal footer para que Cancelar NO se estire (igual que Asignar Grupos) */
+  .ax-modal-foot{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    align-items:center;
+  }
+  .ax-modal-foot .ax-btn{
+    width:auto;
+    min-width:auto;
+  }
+
+  .ax-pw-box{
+  margin-top:12px;
+  border:1px solid rgba(34,197,94,.28);
+  background: linear-gradient(180deg, rgba(34,197,94,.10), rgba(255,255,255,.92));
+  border-radius:16px;
+  padding:12px;
+}
+
+.ax-pw-title{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-weight:900;
+  font-size:13px;
+  margin-bottom:8px;
+  color:#111827;
+}
+
+.ax-pw-title-ic{
+  width:26px; height:26px;
+  border-radius:10px;
+  display:grid;
+  place-items:center;
+  border:1px solid rgba(34,197,94,.25);
+  background: rgba(34,197,94,.10);
+  color:#14532d;
+  font-weight:900;
+}
+
+.ax-pw-rules{
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap:8px 12px;
+}
+
+.ax-pw-rule{ display:flex; align-items:center; gap:10px; }
+
+.ax-pw-dot{
+  width:12px; height:12px; border-radius:999px;
+  background:#e5e7eb;
+  box-shadow: inset 0 0 0 1px rgba(31,41,55,.10);
+  transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.ax-pw-dot.is-ok{
+  background: #22c55e;
+  box-shadow: 0 10px 24px rgba(34,197,94,.22);
+  transform: scale(1.08);
+}
+
+.ax-pw-text{
+  font-size:12px;
+  color:#6b7280;
+  transition: color .18s ease;
+  font-weight:650;
+}
+
+.ax-pw-text.is-ok{
+  color:#14532d;
+  font-weight:900;
+}
+
+@media (max-width:520px){
+  .ax-pw-rules{ grid-template-columns: 1fr; }
+}
+
+/* ===== FIX: Modal "Nuevo usuario" full width en inputs ===== */
+.ax-modal-dialog .rf-modal-body,
+.ax-modal-dialog form {
+  width: 100%;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-control {
+  width: 100%;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-input,
+.ax-modal-dialog .rf-modal-body select.ax-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ===== FIX: Ojo dentro del input (password) sin romper el ancho ===== */
+.ax-modal-dialog .rf-modal-body .ax-input-wrap {
+  position: relative;
+  width: 100%;
+  display: block; /* evita que se encoja */
+}
+
+.ax-modal-dialog .rf-modal-body .ax-input-wrap .ax-input {
+  width: 100%;
+  padding-right: 44px; /* espacio para el ojo */
+  box-sizing: border-box;
+}
+
+.ax-modal-dialog .rf-modal-body .ax-pass-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+
+/*Nuevos cambios*/
+/* Backdrop centrado con padding para que el modal no pegue arriba/abajo */
+.ax-modal{
+  position: fixed;
+  inset: 0;
+  display: none;
+  z-index: 9999;
+}
+.ax-modal.ax-modal--open{
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.ax-modal-dialog{
+  width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;              
+  border-radius: 16px;
+}
+
+
+.ax-modal-head{
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+}
+
+
+.rf-modal-body{
+  overflow: auto;
+  max-height: calc(100vh - 32px - 64px - 72px);
+  padding-right: 4px; 
+}
+
+
+.ax-modal-foot{
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  z-index: 2;
+  padding-top: 10px;
+}
+
+
+@media (max-height: 760px){
+  .ax-modal.ax-modal--open{ padding: 10px; }
+  .ax-modal-dialog{ max-height: calc(100vh - 20px); }
+  .rf-modal-body{ max-height: calc(100vh - 20px - 56px - 64px); }
+}
+
+
+@media (max-height: 680px){
+  .rf-modal-body{ max-height: calc(100vh - 20px - 52px - 60px); }
+  .ax-pw-rules{ grid-template-columns: 1fr; }
+}
+
+/* Banner especial cuando se alcanzó el límite del plan */
+.ax-limit-banner{
+  background: #dc2626;            /* rojo */
+  color: #fff;                    /* letras blancas */
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.18);
+  margin-right: 11px;
+}
+

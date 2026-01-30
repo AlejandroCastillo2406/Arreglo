@@ -1,0 +1,7 @@
+.footer{background:#0A2540;color:#d7def0}
+.footer-inner{max-width:1100px;margin:0 auto;padding:2rem 1rem;display:flex;gap:2rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.footer .cols{display:flex;gap:2.5rem;flex-wrap:wrap}
+.footer h4{margin-bottom:.5rem}
+.footer a{color:#cfe3ff}
+.footer .muted{color:#9fb2ce}
+.subfooter{border-top:1px solid rgba(255,255,255,.12);text-align:center;padding:1rem;color:#a9b7d0}
