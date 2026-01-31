@@ -1,5 +1,5 @@
 // src/pages/RFCSView.jsx
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import "../styles/main-dashboard.css";
 import "../styles/rfcgestion.css";
 import { useAppData } from "../context/AppDataContext";
@@ -85,7 +85,7 @@ function getGroupsOfRow(row) {
 
 /** ================== PÁGINA PRINCIPAL ================== */
 
-export default function TusRfcsView({ setTab }) {
+export default function TusRfcsView({ setTab, refreshTrigger, editorGroups = [] }) {
   const {
     rfcsLoading,
     rfcsError,
@@ -103,6 +103,17 @@ export default function TusRfcsView({ setTab }) {
   } = useAppData();
 
   const [page, setPage] = useState(1);
+  const loadRfcsRef = useRef(loadRfcs);
+  const pageRef = useRef(page);
+  const loadGruposRef = useRef(loadGrupos);
+  const editorGroupsRef = useRef(editorGroups);
+  loadRfcsRef.current = loadRfcs;
+  pageRef.current = page;
+  loadGruposRef.current = loadGrupos;
+  editorGroupsRef.current = editorGroups;
+
+  const hasEditorGroups = Array.isArray(editorGroups) && editorGroups.length > 0;
+  const editorGroupsKey = hasEditorGroups ? editorGroups.slice().sort().join(",") : "";
 
   const [pageInfo, setPageInfo] = useState(null);
 
@@ -139,6 +150,9 @@ export default function TusRfcsView({ setTab }) {
   // --- Carrusel visual por RFC ---
   const [groupIndices, setGroupIndices] = useState({});
 
+  // --- Acordeón (solo cuando Editor tiene grupos) ---
+  const [rfcsOpenGroups, setRfcsOpenGroups] = useState({});
+
   const [stats, setStats] = useState({
     total_rfcs: 0,
     rfcs_activos: 0,
@@ -165,9 +179,40 @@ export default function TusRfcsView({ setTab }) {
     });
   }, [grupos]);
 
+  // Agrupar RFCs por grupo (solo cuando Editor tiene grupos asignados)
+  const rowsGroupedByGroup = useMemo(() => {
+    if (!hasEditorGroups || !rows.length) return [];
+    const userGroupsNormalized = editorGroups.map((g) => toTitleCase(g));
+    const grouped = new Map();
+    rows.forEach((row) => {
+      const rowGroups = getGroupsOfRow(row).filter((g) => userGroupsNormalized.includes(g));
+      rowGroups.forEach((grupo) => {
+        if (!grouped.has(grupo)) grouped.set(grupo, []);
+        if (!grouped.get(grupo).some((r) => r.rfc === row.rfc)) grouped.get(grupo).push(row);
+      });
+    });
+    return Array.from(grouped.entries())
+      .map(([grupo, groupRows]) => ({ grupo, rows: groupRows }))
+      .sort((a, b) => a.grupo.localeCompare(b.grupo));
+  }, [hasEditorGroups, editorGroups, rows]);
+
+  // Inicializar acordeón abierto para cada grupo del editor
+  useEffect(() => {
+    if (!hasEditorGroups || rowsGroupedByGroup.length === 0) return;
+    setRfcsOpenGroups((prev) => {
+      const next = { ...prev };
+      rowsGroupedByGroup.forEach(({ grupo }) => {
+        if (next[grupo] === undefined) next[grupo] = true;
+      });
+      return next;
+    });
+  }, [hasEditorGroups, rowsGroupedByGroup.length]);
+
   useEffect(() => {
     let mounted = true;
-    loadRfcs({ page })
+    const params =
+      editorGroupsKey !== "" ? { page, grupos: editorGroups } : { page };
+    loadRfcs(params)
       .then((info) => {
         if (!mounted) return;
         setPageInfo(info || null);
@@ -176,14 +221,33 @@ export default function TusRfcsView({ setTab }) {
     return () => {
       mounted = false;
     };
-  }, [loadRfcs, page]);
+  }, [loadRfcs, page, editorGroupsKey]);
 
-  // Cargar grupos si aún no hay nada en memoria
+  // Refrescar lista solo cuando cambia refreshTrigger (evitar bucle: no depender de loadRfcs/page)
   useEffect(() => {
-    if (!grupos || grupos.length === 0) {
-      loadGrupos?.({}).catch(() => {});
-    }
-  }, [grupos, loadGrupos]);
+    if (refreshTrigger == null || refreshTrigger === 0) return;
+    const currentLoadRfcs = loadRfcsRef.current;
+    const currentPage = pageRef.current;
+    const groups = editorGroupsRef.current;
+    const hasGroups = Array.isArray(groups) && groups.length > 0;
+    const params = hasGroups ? { page: currentPage, force: true, grupos: groups } : { page: currentPage, force: true };
+    let mounted = true;
+    currentLoadRfcs(params)
+      .then((info) => {
+        if (!mounted) return;
+        setPageInfo(info || null);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [refreshTrigger]);
+
+  // Cargar grupos si aún no hay nada en memoria (evitar bucle: no depender de loadGrupos)
+  useEffect(() => {
+    if (grupos != null && grupos.length > 0) return;
+    loadGruposRef.current?.({}).catch(() => {});
+  }, [grupos]);
 
   useEffect(() => {
     if (!pageInfo) return;
@@ -593,90 +657,187 @@ const handleCreateGroupSubmit = async () => {
     <>
       {isInitialLoading && <Loader text="Cargando tus RFCs…" />}
 
-      {/* Banner info */}
-      <div className="ax-banner">
-        <strong>Solo los RFCs activos</strong> se concilian y cuentan dentro de tu plan.
-      </div>
+      {/* Editor con grupos: solo acordeón por grupo */}
+      {hasEditorGroups && (
+        <>
+          {rfcsLoading && !pageInfo && <Loader text="Cargando tus RFCs…" />}
+          {!rfcsLoading && rowsGroupedByGroup.length === 0 && rows.length === 0 && (
+            <div style={{ padding: "40px", textAlign: "center", color: "#9ca3af" }}>
+              No hay RFCs disponibles en tus grupos asignados
+            </div>
+          )}
+          {!rfcsLoading && rowsGroupedByGroup.length > 0 && (
+            <>
+              {rowsGroupedByGroup.map(({ grupo, rows: groupRows }) => {
+                const open = !!rfcsOpenGroups?.[grupo];
+                return (
+                  <div key={grupo} className="ax-card" style={{ marginBottom: 12 }}>
+                    <div className="ax-acc">
+                      <button
+                        type="button"
+                        className={`ax-acc__btn ${open ? "is-open" : ""}`}
+                        onClick={() =>
+                          setRfcsOpenGroups((prev) => ({ ...prev, [grupo]: !prev?.[grupo] }))
+                        }
+                        aria-expanded={open}
+                      >
+                        <span className="ax-acc__left">
+                          <span className="ax-acc__chev">{open ? "▾" : "▸"}</span>
+                          <span className="ax-acc__title">{grupo}</span>
+                          <span className="ax-acc__count">{groupRows.length}</span>
+                        </span>
+                        <span className="ax-acc__right">
+                          <span className="ax-acc__meta">
+                            {groupRows.length === 0 ? "Sin RFCs" : "Ver RFCs"}
+                          </span>
+                        </span>
+                      </button>
+                      <div className={`ax-acc__panel ${open ? "is-open" : ""}`}>
+                        <div className="ax-acc__panelInner">
+                          <div className="ax-table-wrap">
+                            <table className="ax-table rf-table">
+                              <thead>
+                                <tr>
+                                  <th>RFC</th>
+                                  <th>Razón social</th>
+                                  <th>Estado SAT</th>
+                                  <th>Estado operativo</th>
+                                  <th>Grupo</th>
+                                  <th>Última actualización</th>
+                                  <th>Acciones</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {groupRows.map((row) => {
+                                  const estadoMostrar = row.estado_final || row.estado_sat || "";
+                                  const badgeCls = satToBadge(estadoMostrar);
+                                  const rowGroups = getGroupsOfRow(row);
+                                  const userGroupsNorm = editorGroups.map((g) => toTitleCase(g));
+                                  const rowGroupsFiltered = rowGroups.filter((g) =>
+                                    userGroupsNorm.includes(g)
+                                  );
+                                  const currentIndex = groupIndices[row.rfc] || 0;
+                                  const safeIndex =
+                                    currentIndex < rowGroupsFiltered.length ? currentIndex : 0;
+                                  const currentGroupView =
+                                    rowGroupsFiltered.length > 0
+                                      ? rowGroupsFiltered[safeIndex]
+                                      : null;
+                                  return (
+                                    <tr key={row.rfc}>
+                                      <td data-label="RFC">{row.rfc}</td>
+                                      <td data-label="Razón social">
+                                        {row.razon_social || "—"}
+                                      </td>
+                                      <td data-label="Estado SAT">
+                                        <span className={badgeCls}>
+                                          {estadoMostrar || "—"}
+                                        </span>
+                                      </td>
+                                      <td data-label="Estado operativo">
+                                        <SmartSelect
+                                          size="sm"
+                                          value={row.estado_operativo || "Activo"}
+                                          allowSearch={false}
+                                          forceDown
+                                          onChange={(v) => updateEstado(row.rfc, v)}
+                                          options={[
+                                            { value: "Activo", label: "Activo" },
+                                            { value: "Inactivo", label: "Inactivo" },
+                                          ]}
+                                        />
+                                      </td>
+                                      <td data-label="Grupo">
+                                        <div className="rf-group-cell">
+                                          <div className="rf-carousel-top">
+                                            {currentGroupView ? (
+                                              <span className="rf-carousel-text">
+                                                {currentGroupView}
+                                              </span>
+                                            ) : (
+                                              <span className="rf-no-group">Sin grupo</span>
+                                            )}
+                                            {rowGroupsFiltered.length > 1 && (
+                                              <button
+                                                type="button"
+                                                className="rf-carousel-arrow"
+                                                onClick={() =>
+                                                  handleNextGroup(row.rfc, rowGroupsFiltered.length)
+                                                }
+                                                title="Ver siguiente grupo"
+                                              >
+                                                ›
+                                              </button>
+                                            )}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            className="rf-assign-trigger"
+                                            onClick={() => openAssignModal(row)}
+                                          >
+                                            Asignar grupos
+                                          </button>
+                                        </div>
+                                      </td>
+                                      <td data-label="Última actualización">
+                                        {row.fecha_ultima_actualizacion || "—"}
+                                      </td>
+                                      <td data-label="Acciones">
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            flexWrap: "wrap",
+                                            gap: 8,
+                                            alignItems: "center",
+                                          }}
+                                        >
+                                          <button
+                                            className="ax-link"
+                                            onClick={() => handleArchivarRfc(row.rfc)}
+                                            disabled={!!archivingRfc}
+                                            type="button"
+                                            style={{ color: "#6b7280" }}
+                                            title="Archivar RFC"
+                                          >
+                                            {archivingRfc === row.rfc ? "Archivando..." : "Archivar"}
+                                          </button>
+                                          <button
+                                            className="ax-link rf-danger"
+                                            onClick={() => openDeleteProveedorModal(row)}
+                                            type="button"
+                                          >
+                                            Eliminar
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+          {!rfcsLoading && rowsGroupedByGroup.length > 0 && totalPages > 1 && (
+            <div className="ax-card" style={{ marginTop: 16 }}>
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                onChange={setPage}
+              />
+            </div>
+          )}
+        </>
+      )}
 
-      {/* KPIs */}
-      <div className="ax-grid ax-grid--four">
-        <div className="ax-card ax-kpi">
-          <div>
-            <div className="ax-kpi-label">RFCs totales</div>
-            <div className="ax-kpi-value">{stats.total_rfcs}</div>
-          </div>
-        </div>
-        <div className="ax-card ax-kpi">
-          <div>
-            <div className="ax-kpi-label">Activos</div>
-            <div className="ax-kpi-value">{stats.rfcs_activos}</div>
-          </div>
-        </div>
-        <div className="ax-card ax-kpi">
-          <div>
-            <div className="ax-kpi-label">Con alerta</div>
-            <div className="ax-kpi-value">{stats.rfcs_con_alerta}</div>
-          </div>
-        </div>
-        <div className="ax-card ax-kpi">
-          <div>
-            <div className="ax-kpi-label">Última conciliación</div>
-            <div className="ax-kpi-value">{stats.fecha_ultima_conciliacion || "—"}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Barra de grupos */}
-      <div className="rf-group-bar">
-        <button className="rf-group-add-btn" onClick={() => setIsGroupModalOpen(true)}>
-          <span>+</span> Nuevo grupo
-        </button>
-
-       {Array.isArray(grupos) &&
-          grupos.map((g, idx) => {
-            const groupName = toTitleCase(g.nombre_grupo || g.nombre || g.name || "Grupo");
-            return (
-              <div key={idx} className="rf-group-chip" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span className="rf-group-chip-dot"></span>
-                {groupName}
-                
-                {/* ❌ NUEVO BOTÓN PARA BORRAR GRUPO DESDE LA BARRA */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openDeleteGroupFromBar(groupName);
-                  }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#9ca3af',
-                    fontSize: '16px',
-                    lineHeight: '1',
-                    padding: '0 2px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    transition: 'color 0.2s',
-                  }}
-                  onMouseEnter={(e) => e.target.style.color = '#ef4444'}
-                  onMouseLeave={(e) => e.target.style.color = '#9ca3af'}
-                  title="Eliminar grupo"
-                >
-                  &times;
-                </button>
-              </div>
-            );
-          })}
-
-        {(!grupos || grupos.length === 0) && !gruposLoading && (
-          <div style={{ fontSize: 12, color: "#9ca3af", fontStyle: "italic", paddingLeft: 8 }}>
-            No hay grupos creados
-          </div>
-        )}
-      </div>
-
-      {/* CARD: tabla con ordenación (flecha) y tooltip (?) */}
+      {/* Editor sin grupos: tabla plana */}
+      {!hasEditorGroups && (
       <div className="ax-card rf-card">
         <div className="ax-table-wrap rf-table-wrap">
           {!rfcsLoading && sortedRows.length === 0 ? (
@@ -961,6 +1122,7 @@ const handleCreateGroupSubmit = async () => {
           <Pagination page={page} totalPages={totalPages} onChange={setPage} />
         )}
       </div>
+      )}
 
       {/* MODAL CREAR GRUPO */}
       <div className={`ax-modal ${isGroupModalOpen ? "ax-modal--open" : ""}`}>

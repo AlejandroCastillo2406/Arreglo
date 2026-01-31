@@ -3,7 +3,7 @@ import "../styles/usuarios-page.css";
 import "../styles/rfcgestion.css";
 import Loader from "../components/Loader";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { Eye, EyeOff, ShieldCheck, Trash2 } from "lucide-react";
 import { useAppData } from "../context/AppDataContext";
 import config from "../utils/config";
@@ -198,6 +198,9 @@ export default function UsuariosPage() {
 
   const isInitialLoading = usersLoading && (!users || users.length === 0);
 
+  const loadGruposRef = useRef(loadGrupos);
+  loadGruposRef.current = loadGrupos;
+
   // ConfirmModal eliminar
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -211,11 +214,11 @@ export default function UsuariosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Cargar grupos si aún no hay nada (evitar bucle: no depender de loadGrupos)
   useEffect(() => {
-    if (!grupos || grupos.length === 0) {
-      loadGrupos?.({}).catch(() => {});
-    }
-  }, [grupos, loadGrupos]);
+    if (grupos != null && grupos.length > 0) return;
+    loadGruposRef.current?.({}).catch(() => {});
+  }, [grupos]);
 
   const setField = (key, val) => {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -431,14 +434,15 @@ export default function UsuariosPage() {
       // Limpiar teléfono (solo números) antes de enviar
       const telefonoLimpio = (form.telefono || "").replace(/\D/g, "");
 
+      const rolId = form.roleKey && ROLE_IDS[form.roleKey] ? ROLE_IDS[form.roleKey] : null;
       const payload = {
         nombre: form.nombre.trim(),
-        apellidos: form.apellidos.trim(),
-        email: form.email.trim(),
-        telefono: telefonoLimpio,
+        apellidos: (form.apellidos || "").trim() || null,
+        email: form.email.trim().toLowerCase(),
+        telefono: telefonoLimpio || null,
         password: form.password,
-        rol_id: ROLE_IDS[form.roleKey],
-        grupos: form.grupos || [], // Incluir grupos
+        rol_id: rolId,
+        grupos: Array.isArray(form.grupos) ? form.grupos : [],
       };
 
       await createUser(payload);
