@@ -1326,7 +1326,20 @@ export function AppDataProvider({ children }) {
 
       if (!res.ok) {
         const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        let detailMessage = "";
+        try {
+          const data = txt ? JSON.parse(txt) : null;
+          if (data?.detail) {
+            if (Array.isArray(data.detail)) {
+              detailMessage = data.detail.map((e) => e.msg || JSON.stringify(e)).join(". ");
+            } else {
+              detailMessage = typeof data.detail === "string" ? data.detail : String(data.detail);
+            }
+          }
+        } catch {
+          detailMessage = friendlyApiError(txt || `HTTP ${res.status}`);
+        }
+        throw new Error(detailMessage || `Error al crear usuario (${res.status})`);
       }
 
       const created = await res.json().catch(() => null);

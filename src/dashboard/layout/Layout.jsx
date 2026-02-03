@@ -2,7 +2,6 @@
 import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
-import RightAside from "../components/RightAside";
 import { useAuth } from "../context/AuthContext";
 
 export default function Layout() {
@@ -50,16 +49,11 @@ export default function Layout() {
           </header>
         )}
 
-        <div className="ax-grid" style={{ gridTemplateColumns: isDashboard ? "" : "1fr" }}>
+        {/* Una sola columna: contenido usa todo el ancho (sin aside de frecuentes a la derecha) */}
+        <div className="ax-grid" style={{ gridTemplateColumns: "1fr" }}>
           <section className="ax-col">
             <Outlet />
           </section>
-
-          {isDashboard && !hideHeader && (
-            <aside className="ax-col ax-col--right">
-              <RightAside />
-            </aside>
-          )}
         </div>
       </main>
     </div>

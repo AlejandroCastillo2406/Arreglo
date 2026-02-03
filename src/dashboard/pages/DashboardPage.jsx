@@ -2,6 +2,7 @@
 // Página principal del dashboard: muestra métricas y alertas recientes
 import React, { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import "../styles/main-dashboard.css";
+import "../styles/rfcgestion.css";
 import Pagination from "../components/Paginacion";
 import RFCHistoricoModal from "../components/RFCHistoricoModal";
 import ExcedentesModal from "../components/ExcedentesModal";
@@ -13,6 +14,7 @@ import Loader from "../components/Loader";
 import { Link } from "react-router-dom";
 import InfoTooltip from "../components/InfoTooltip";
 import { RefreshCw } from "lucide-react";
+import TusRfcsView from "./RFCSView";
 
 function statusToBadge(status = "") {
   const s = (status || "").toLowerCase();
@@ -42,6 +44,15 @@ function fmtSatVersion(iso) {
   });
 }
 
+function toTitleCase(str = "") {
+  return str
+    .toLowerCase()
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
 export default function DashboardPage() {
   const {
     me,
@@ -65,6 +76,12 @@ export default function DashboardPage() {
 
     tenantMe,
     loadTenantMe,
+
+    loadGrupos,
+    grupos,
+    loadRfcs,
+    addProveedoresGlobal,
+    assignGrupoToRfc,
   } = useAppData();
 
   const { logout } = useAuth();
@@ -89,12 +106,65 @@ export default function DashboardPage() {
   const [openGroups, setOpenGroups] = useState({});
   const [groupsDropdownOpen, setGroupsDropdownOpen] = useState(false);
 
+  // Estados para modal Añadir RFC (rol Editor en pestaña Dashboard)
+  const [isAddRfcModalOpen, setIsAddRfcModalOpen] = useState(false);
+  const [newRfc, setNewRfc] = useState("");
+  const [newRazonSocial, setNewRazonSocial] = useState("");
+  const [selectedGroupForRfc, setSelectedGroupForRfc] = useState([]);
+  const [addingRfc, setAddingRfc] = useState(false);
+  const [addRfcError, setAddRfcError] = useState(null); // { message: string, type: 'error' | 'warning' }
+  const [isAssignModalOpenForNewRfc, setIsAssignModalOpenForNewRfc] = useState(false);
+  const [assignSelection, setAssignSelection] = useState([]);
+  const [groupIndices, setGroupIndices] = useState({});
+  const [refreshRfcsKey, setRefreshRfcsKey] = useState(0);
+
+  // Grupos únicos para el modal de asignar (Editor)
+  const uniqueGrupos = useMemo(() => {
+    if (!Array.isArray(grupos)) return [];
+    const seen = new Set();
+    return grupos.filter((g) => {
+      const name = toTitleCase(g.nombre_grupo || g.nombre || g.name || "");
+      if (!name || seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    });
+  }, [grupos]);
+
   useEffect(() => {
     loadMe?.().catch(() => {});
   }, [loadMe]);
 
   const myGroups = Array.isArray(me?.grupos) ? me.grupos : [];
   const hasGroups = myGroups.length > 0;
+
+  // Función para obtener nombre del rol
+  const rolIdToName = (rolId) => {
+    switch (rolId) {
+      case "5412add3-0078-45fb-a1cd-5b85fdd9b3e3":
+        return "Admin";
+      case "211fd472-faa1-423e-b309-9e8fd6ee8c93":
+        return "Editor";
+      case "5113b807-e6ff-4c09-806a-e24c5df418a5":
+        return "Viewer";
+      default:
+        return "—";
+    }
+  };
+
+  // Verificar si es Viewer o Editor
+  const roleName = useMemo(() => rolIdToName(me?.rol_id), [me?.rol_id]);
+  const isViewerOrEditor = ["Viewer", "Editor"].includes(roleName);
+  const isEditor = roleName === "Editor";
+  // Ocultar excedentes si tiene grupos O si es Viewer/Editor (sin grupos)
+  const shouldHideExcedentes = hasGroups || isViewerOrEditor;
+
+  // Editor sin grupos: cargar grupos del tenant una vez (evitar bucle: no depender de loadGrupos)
+  const loadGruposRef = useRef(loadGrupos);
+  loadGruposRef.current = loadGrupos;
+  useEffect(() => {
+    if (!isEditor || hasGroups) return;
+    loadGruposRef.current?.({ force: true }).catch(() => {});
+  }, [isEditor, hasGroups]);
 
   const gruposKey = useMemo(() => {
     return [...myGroups].sort((a, b) => a.localeCompare(b)).join(",");
@@ -313,6 +383,118 @@ export default function DashboardPage() {
     }
   }, [hasGroups, myGroups, page, loadStats, loadAlertas, loadAlertasTodos]);
 
+  // --- Modal Añadir RFC (Editor): toggle selección de grupos ---
+  const toggleAssignSelection = (groupName) => {
+    setAssignSelection((prev) =>
+      prev.includes(groupName) ? prev.filter((g) => g !== groupName) : [...prev, groupName]
+    );
+  };
+
+  // --- Guardar selección de grupos (solo cuando se abre desde modal Añadir RFC) ---
+  const handleSaveAssignmentsForNewRfc = () => {
+    setSelectedGroupForRfc(assignSelection);
+    setIsAssignModalOpenForNewRfc(false);
+  };
+
+  // --- Añadir RFC (rol Editor) ---
+  const handleAddRfc = useCallback(async () => {
+    setAddRfcError(null);
+    const rfcClean = newRfc.trim().toUpperCase();
+
+    if (!rfcClean) {
+      setAddRfcError({ type: "error", message: "El RFC es obligatorio. Por favor, ingresa un RFC válido." });
+      return;
+    }
+    if (rfcClean.length < 12) {
+      setAddRfcError({ type: "error", message: "El RFC debe tener al menos 12 caracteres. Verifica que esté completo." });
+      return;
+    }
+    if (rfcClean.length > 13) {
+      setAddRfcError({ type: "error", message: "El RFC no puede tener más de 13 caracteres. Verifica el formato." });
+      return;
+    }
+    const RFC_RE = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{2,3}$/i;
+    if (!RFC_RE.test(rfcClean)) {
+      setAddRfcError({
+        type: "error",
+        message: "El formato del RFC no es válido. El RFC debe tener el formato correcto (ej: ABCD800101XXX o XYZ123456A1Z).",
+      });
+      return;
+    }
+
+    setAddingRfc(true);
+    setAddRfcError(null);
+
+    try {
+      const resultados = await addProveedoresGlobal([
+        { rfc: rfcClean, razon_social: newRazonSocial.trim() || "" },
+      ]);
+
+      if (resultados && resultados.length > 0) {
+        const resultado = resultados[0];
+        if (resultado.ya_existia) {
+          setAddRfcError({
+            type: "error",
+            message: `El RFC ${rfcClean} ya existe en el sistema. No se puede añadir un proveedor duplicado.`,
+          });
+          setAddingRfc(false);
+          return;
+        }
+        if (resultado.error) {
+          let errorMessage = "Error al añadir el RFC.";
+          const errorLower = (resultado.error || "").toLowerCase();
+          if (errorLower.includes("duplicado") || errorLower.includes("duplicate") || errorLower.includes("ya existe") || errorLower.includes("already exists")) {
+            errorMessage = `El RFC ${rfcClean} ya está registrado en el sistema. No se puede añadir un proveedor duplicado.`;
+          } else if (errorLower.includes("límite") || errorLower.includes("limit") || errorLower.includes("cuota") || errorLower.includes("quota")) {
+            errorMessage = "No se puede añadir el RFC. Se ha alcanzado el límite de RFCs de tu plan.";
+          } else {
+            errorMessage = resultado.error || "Error desconocido al añadir el RFC.";
+          }
+          setAddRfcError({ type: "error", message: errorMessage });
+          setAddingRfc(false);
+          return;
+        }
+
+        let tieneErrorGrupos = false;
+        if (selectedGroupForRfc && selectedGroupForRfc.length > 0) {
+          try {
+            await assignGrupoToRfc(rfcClean, selectedGroupForRfc);
+          } catch (e) {
+            tieneErrorGrupos = true;
+            setAddRfcError({
+              type: "warning",
+              message: `RFC añadido correctamente, pero hubo un problema al asignar los grupos: ${e.message || "Error desconocido"}`,
+            });
+          }
+        }
+
+        setRefreshRfcsKey((k) => k + 1);
+        if (!tieneErrorGrupos) {
+          setNewRfc("");
+          setNewRazonSocial("");
+          setSelectedGroupForRfc([]);
+          setAddRfcError(null);
+          setIsAddRfcModalOpen(false);
+        }
+      } else {
+        setAddRfcError({
+          type: "error",
+          message: "No se recibió respuesta del servidor. Por favor, intenta nuevamente.",
+        });
+      }
+    } catch (error) {
+      let errorMessage = "Error al añadir el RFC.";
+      const msgLower = (error.message || "").toLowerCase();
+      if (msgLower.includes("403") || msgLower.includes("forbidden")) errorMessage = "No tienes permisos para añadir RFCs. Contacta al administrador.";
+      else if (msgLower.includes("409") || msgLower.includes("conflict")) errorMessage = `El RFC ${rfcClean} ya existe en el sistema. No se puede añadir un proveedor duplicado.`;
+      else if (msgLower.includes("401")) errorMessage = "Tu sesión ha expirado. Por favor, inicia sesión nuevamente.";
+      else errorMessage = error.message || errorMessage;
+      setAddRfcError({ type: "error", message: errorMessage });
+    } finally {
+      setAddingRfc(false);
+    }
+  }, [newRfc, newRazonSocial, selectedGroupForRfc, addProveedoresGlobal, assignGrupoToRfc]);
+
   // Actividad del usuario (para modal de inactividad)
   useEffect(() => {
     const updateActivity = () => {
@@ -344,12 +526,266 @@ export default function DashboardPage() {
 
   return (
     <>
-      {isInitialLoading && <Loader text="Cargando tu información.." />}
+      {isInitialLoading && !isEditor && (
+        <Loader text="Cargando tu información.." />
+      )}
+
+      {/* Editor (con o sin grupos): Gestión de RFCs con botón Añadir RFC + tabla */}
+      {isEditor && (
+        <>
+          <div className="ax-card" style={{ marginBottom: 12 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <h3 className="ax-card-title" style={{ margin: 0 }}>
+                  Gestión de RFCs
+                </h3>
+                {myGroups.length > 0 && (
+                  <p className="ax-meta" style={{ marginTop: 6 }}>
+                    Estás encargado de los grupos de RFC: <strong>{myGroups.join(", ")}</strong>
+                  </p>
+                )}
+              </div>
+              <div>
+                <button
+                  className="ax-btn ax-btn--primary"
+                  onClick={() => {
+                    if (myGroups.length === 1) setSelectedGroupForRfc([myGroups[0]]);
+                    else setSelectedGroupForRfc([]);
+                    setNewRfc("");
+                    setNewRazonSocial("");
+                    setAddRfcError(null);
+                    setIsAssignModalOpenForNewRfc(false);
+                    setIsAddRfcModalOpen(true);
+                  }}
+                  style={{ whiteSpace: "nowrap" }}
+                >
+                  + Añadir RFC
+                </button>
+              </div>
+            </div>
+          </div>
+          {/* Solo tabla/acordeón de RFCs cuando Editor NO tiene grupos; si tiene grupos se muestra solo "Alertas por grupos" (Filtrar grupos + Ver alertas) más abajo */}
+          {!hasGroups && (
+            <TusRfcsView setTab={undefined} refreshTrigger={refreshRfcsKey} editorGroups={myGroups} />
+          )}
+          {/* Modal asignar grupos (solo para nuevo RFC) */}
+          {isAssignModalOpenForNewRfc && (
+            <div className="ax-modal ax-modal--open" style={{ zIndex: 10000 }}>
+              <div
+                className="ax-modal-backdrop"
+                onClick={() => setIsAssignModalOpenForNewRfc(false)}
+              />
+              <div className="ax-modal-dialog" style={{ maxWidth: "500px" }}>
+                <div className="ax-modal-head">
+                  <div className="ax-modal-title">Seleccionar grupos para el nuevo RFC</div>
+                  <button
+                    className="ax-modal-close"
+                    onClick={() => setIsAssignModalOpenForNewRfc(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="ax-modal-body">
+                  <div style={{ marginBottom: 12, marginLeft: 16 }}>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>Grupos para el nuevo RFC:</div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>{newRfc || "RFC no especificado"}</div>
+                  </div>
+                  <label className="ax-label" style={{ marginLeft: 16 }}>Selecciona los grupos:</label>
+                  <div className="rf-checkbox-list-container">
+                    {(() => {
+                      const gruposParaMostrar =
+                        myGroups.length > 0
+                          ? myGroups
+                          : uniqueGrupos.map((g) => toTitleCase(g.nombre_grupo || g.nombre || g.name || "")).filter(Boolean);
+                      if (gruposParaMostrar.length === 0) {
+                        return (
+                          <div style={{ padding: 12, fontStyle: "italic" }}>
+                            {myGroups.length === 0 ? "No hay grupos disponibles en el tenant." : "No tienes grupos asignados."}
+                          </div>
+                        );
+                      }
+                      return gruposParaMostrar.map((grupo) => {
+                        const gName = typeof grupo === "string" ? toTitleCase(grupo) : toTitleCase(grupo.nombre_grupo || grupo.nombre || grupo.name || "");
+                        const isSelected = assignSelection.includes(gName);
+                        return (
+                          <label
+                            key={gName}
+                            className="rf-checkbox-item"
+                            style={{ display: "flex", alignItems: "center", cursor: "pointer" }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleAssignSelection(gName)}
+                            />
+                            <div className="rf-checkbox-label"><span>{gName}</span></div>
+                          </label>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+                <div className="ax-modal-foot">
+                  <button className="ax-btn ax-btn--ghost" onClick={() => setIsAssignModalOpenForNewRfc(false)}>
+                    Cancelar
+                  </button>
+                  <button className="ax-btn ax-btn--primary" onClick={handleSaveAssignmentsForNewRfc}>
+                    Guardar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {/* Modal Añadir RFC */}
+          {isAddRfcModalOpen && (
+            <div className="ax-modal ax-modal--open">
+              <div
+                className="ax-modal-backdrop"
+                onClick={() => {
+                  setIsAddRfcModalOpen(false);
+                  setIsAssignModalOpenForNewRfc(false);
+                  setAddRfcError(null);
+                }}
+              />
+              <div className="ax-modal-dialog" style={{ maxWidth: "500px" }}>
+                <div className="ax-modal-head">
+                  <div className="ax-modal-title">Añadir RFC</div>
+                  <button
+                    className="ax-modal-close"
+                    onClick={() => {
+                      setIsAddRfcModalOpen(false);
+                      setIsAssignModalOpenForNewRfc(false);
+                      setAddRfcError(null);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="ax-modal-body rf-add-rfc-modal-body">
+                  {addRfcError && (
+                    <div className={`rf-add-rfc-alert rf-add-rfc-alert--${addRfcError.type}`}>
+                      <div className="rf-add-rfc-alert-content">
+                        {addRfcError.type === "error" && <span className="rf-add-rfc-alert-icon">⚠️</span>}
+                        {addRfcError.type === "warning" && <span className="rf-add-rfc-alert-icon">ℹ️</span>}
+                        <div className="rf-add-rfc-alert-message">{addRfcError.message}</div>
+                      </div>
+                      <button type="button" className="rf-add-rfc-alert-close" onClick={() => setAddRfcError(null)} aria-label="Cerrar">
+                        ×
+                      </button>
+                    </div>
+                  )}
+                  <div className="rf-add-rfc-field">
+                    <label className="ax-label">RFC</label>
+                    <input
+                      className="ax-input"
+                      placeholder="ABCD800101XXX"
+                      value={newRfc}
+                      onChange={(e) => {
+                        setNewRfc(e.target.value.toUpperCase());
+                        if (addRfcError) setAddRfcError(null);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && !addingRfc && handleAddRfc()}
+                      disabled={addingRfc}
+                    />
+                  </div>
+                  <div className="rf-add-rfc-field">
+                    <label className="ax-label">Razón social (opcional)</label>
+                    <input
+                      className="ax-input"
+                      placeholder="Proveedor Ejemplo SA de CV"
+                      value={newRazonSocial}
+                      onChange={(e) => setNewRazonSocial(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && !addingRfc && handleAddRfc()}
+                      disabled={addingRfc}
+                    />
+                  </div>
+                  <div className="rf-add-rfc-field rf-add-rfc-group-field">
+                    <label className="ax-label">Grupo</label>
+                    <div className="rf-group-cell rf-group-cell--modal">
+                      <div className="rf-carousel-top">
+                        {selectedGroupForRfc.length > 0 ? (
+                          <>
+                            <span className="rf-carousel-text">
+                              {(() => {
+                                const currentIndex = groupIndices["__new_rfc__"] || 0;
+                                const safeIndex = currentIndex < selectedGroupForRfc.length ? currentIndex : 0;
+                                return toTitleCase(selectedGroupForRfc[safeIndex]);
+                              })()}
+                            </span>
+                            {selectedGroupForRfc.length > 1 && (
+                              <button
+                                type="button"
+                                className="rf-carousel-arrow"
+                                onClick={() => {
+                                  const currentIndex = groupIndices["__new_rfc__"] || 0;
+                                  const nextIndex = (currentIndex + 1) % selectedGroupForRfc.length;
+                                  setGroupIndices((prev) => ({ ...prev, "__new_rfc__": nextIndex }));
+                                }}
+                                title="Ver siguiente grupo"
+                              >
+                                ›
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <span className="rf-no-group">Sin grupo</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="rf-assign-trigger"
+                        onClick={() => {
+                          setIsAssignModalOpenForNewRfc(true);
+                          setAssignSelection([...selectedGroupForRfc]);
+                        }}
+                        disabled={addingRfc}
+                      >
+                        Asignar grupos
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div className="ax-modal-foot">
+                  <button
+                    className="ax-btn ax-btn--ghost"
+                    onClick={() => {
+                      setIsAddRfcModalOpen(false);
+                      setIsAssignModalOpenForNewRfc(false);
+                      setNewRfc("");
+                      setNewRazonSocial("");
+                      setSelectedGroupForRfc([]);
+                      setAddRfcError(null);
+                    }}
+                    disabled={addingRfc}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    className="ax-btn ax-btn--primary"
+                    onClick={handleAddRfc}
+                    disabled={addingRfc || !newRfc.trim()}
+                  >
+                    {addingRfc ? "Añadiendo..." : "Añadir RFC"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {/* ============================
            MODO SIN GRUPOS: TODO IGUAL + columna "Grupos"
          ============================ */}
-      {!hasGroups && (
+      {!shouldHideExcedentes && (
         <>
           {!overLimit && isFreePlan && (
             <div className="ax-alert ax-alert--info">
@@ -413,7 +849,7 @@ export default function DashboardPage() {
                 <button
                   className="ax-btn ax-btn--ghost ax-btn-dr"
                   onClick={() => {
-                    if (!hasGroups) setExcedentesOpen(true);
+                    if (!shouldHideExcedentes) setExcedentesOpen(true);
                   }}
                 >
                   Pagar excedentes
@@ -1182,7 +1618,7 @@ export default function DashboardPage() {
       )}
 
       {/* Modals */}
-      {!hasGroups && (
+      {!shouldHideExcedentes && (
         <ExcedentesModal
           open={excedentesOpen}
           onClose={() => setExcedentesOpen(false)}

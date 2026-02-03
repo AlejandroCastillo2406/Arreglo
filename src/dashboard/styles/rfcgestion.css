@@ -59,9 +59,52 @@
   margin-top: 4px;
 }
 
-/* Card unificada */
+/* Card unificada: ocupa todo el ancho horizontal disponible */
 .rf-card {
   padding-top: 12px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.rf-card .rf-table-wrap {
+  width: 100%;
+  max-width: 100%;
+}
+.rf-card .ax-table.rf-table {
+  width: 100% !important;
+  max-width: 100%;
+  table-layout: auto; /* reparte el espacio según contenido y llena el ancho */
+}
+
+/* Tabla RFC: mismo color en todas las cabeceras (sort sin fondo distinto) */
+.rf-table .ax-th-sort {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.rf-table .ax-th-sort-icon {
+  font-size: 12px;
+  opacity: 0.65;
+}
+.rf-table thead th:hover .ax-th-sort-icon {
+  opacity: 1;
+}
+
+/* Tabla completa sin scroll: sin overflow horizontal */
+.rf-table-wrap {
+  overflow-x: visible;
+}
+/* "Última actualización" puede partirse en dos líneas si hace falta para que quepa */
+.rf-table .rf-th-ultima-actualizacion {
+  white-space: normal;
+  min-width: 0;
 }
 
 /* Filtros de tabla */
@@ -875,9 +918,12 @@
    - No rompe ax-* (usa prefijos rf-*)
 ========================================================= */
 
-/* Evita overflow horizontal por sombras / min-width */
-.ax-card.rf-card,
-.ax-table-wrap{
+/* Evita overflow horizontal por sombras / min-width (tabla RFC usa .rf-table-wrap con scroll) */
+.ax-card.rf-card {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.ax-table-wrap:not(.rf-table-wrap) {
   max-width: 100%;
   overflow-x: hidden;
 }
