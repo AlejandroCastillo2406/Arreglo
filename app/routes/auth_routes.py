@@ -1,6 +1,7 @@
 """
 Rutas de autenticación de usuarios
 """
+from loguru import logger
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import List
 from sqlalchemy.orm import Session
@@ -565,6 +566,7 @@ async def create_user(
     except HTTPException:
         raise
     except ValueError as e:
+        logger.warning(f"create-user 400: {e}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
