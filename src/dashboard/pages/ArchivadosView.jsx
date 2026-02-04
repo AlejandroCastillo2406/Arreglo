@@ -67,7 +67,7 @@ export default function ArchivadosView() {
   const [filterSat, setFilterSat] = useState("Todos");
   const [filterOper, setFilterOper] = useState("Todos");
 
-  // Cargar RFCs archivados desde el contexto
+  // Cargar RFCs archivados (una vez por página; loadArchivados es estable para evitar bucle)
   useEffect(() => {
     loadArchivados({ page, force: false }).catch(() => {});
   }, [page, loadArchivados]);
@@ -77,15 +77,13 @@ export default function ArchivadosView() {
   const error = archivadosError;
   const isInitialLoading = loading && !pageInfo;
 
-  // Normalizar rows desde pageInfo; solo mostrar RFCs archivados (por si el backend devuelve más)
+  // La petición ya usa incluir_archivados=true, así que el backend solo devuelve archivados. Mostrar todos.
   const rows = useMemo(() => {
     if (!pageInfo?.rows) return [];
-    return (pageInfo.rows || [])
-      .filter((row) => row.archivado === true)
-      .map((row) => ({
-        ...row,
-        estado_operativo: normalizeEstadoOper(row),
-      }));
+    return (pageInfo.rows || []).map((row) => ({
+      ...row,
+      estado_operativo: normalizeEstadoOper(row),
+    }));
   }, [pageInfo]);
 
   const totalPages = pageInfo?.totalPages || 1;

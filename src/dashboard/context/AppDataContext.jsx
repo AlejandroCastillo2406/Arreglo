@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useState,
   useEffect,
+  useRef,
 } from "react";
 import config from "../utils/config";
 
@@ -544,6 +545,8 @@ export function AppDataProvider({ children }) {
 
   /** ---------- RFCs Archivados ---------- */
   const [archivadosByPage, setArchivadosByPage] = useState({});
+  const archivadosByPageRef = useRef(archivadosByPage);
+  archivadosByPageRef.current = archivadosByPage;
   const [archivadosLoading, setArchivadosLoading] = useState(false);
   const [archivadosError, setArchivadosError] = useState("");
 
@@ -724,7 +727,8 @@ export function AppDataProvider({ children }) {
   /** ---------- CARGAR RFCs ARCHIVADOS ---------- */
   const loadArchivados = useCallback(
     async ({ page = 1, force = false } = {}) => {
-      if (archivadosByPage[page] && !force) return archivadosByPage[page];
+      const cache = archivadosByPageRef.current;
+      if (cache[page] && !force) return cache[page];
 
       try {
         setArchivadosLoading(true);
@@ -753,7 +757,7 @@ export function AppDataProvider({ children }) {
           rows,
           totalPages: data?.total_paginas ?? 1,
           stats: {
-            total_rfcs: rows.length,
+            total_rfcs: data?.total_rfcs ?? rows.length,
             rfcs_activos: 0,
             rfcs_inactivos: 0,
             rfcs_con_alerta: 0,
@@ -770,7 +774,7 @@ export function AppDataProvider({ children }) {
         setArchivadosLoading(false);
       }
     },
-    [archivadosByPage, VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD]
+    [VITE_APP_BACKEND, VITE_TENANT_PROVEEDORES_DASHBOARD]
   );
 
   /** ---------- ARCHIVAR/DESARCHIVAR RFC ---------- */
@@ -782,12 +786,17 @@ export function AppDataProvider({ children }) {
 
       const res = await fetch(url, {
         method: "PUT",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
       });
 
       if (!res.ok) {
         const txt = await res.text().catch(() => "");
-        throw new Error(friendlyApiError(txt || `HTTP ${res.status}`));
+        const msg = friendlyApiError(txt || `HTTP ${res.status}`);
+        throw new Error(msg || (res.status === 404 ? "Ruta no encontrada. ¿El backend tiene desplegado el endpoint PUT .../rfcs/{rfc}/archivar?" : `Error ${res.status}`));
       }
 
       const data = await res.json();
@@ -871,7 +880,11 @@ export function AppDataProvider({ children }) {
 
       const res = await fetch(url, {
         method: "PUT",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
       });
 
       if (!res.ok) {
