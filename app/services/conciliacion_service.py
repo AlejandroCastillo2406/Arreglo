@@ -314,7 +314,8 @@ class ConciliacionService(IConciliacionService):
                 Proveedor, TenantProveedor.rfc == Proveedor.rfc
             ).filter(
                 TenantProveedor.tenant_id == tenant_id,
-                TenantProveedor.activo == True
+                TenantProveedor.activo == True,
+                TenantProveedor.archivado == False,
             ).order_by(
                 TenantProveedor.created_at.asc()
             ).limit(limite_rfcs).all()
@@ -427,7 +428,8 @@ class ConciliacionService(IConciliacionService):
                 TenantProveedor.rfc
             ).filter(
                 TenantProveedor.tenant_id == tenant_id,
-                TenantProveedor.activo == True
+                TenantProveedor.activo == True,
+                TenantProveedor.archivado == False,
             ).order_by(
                 TenantProveedor.created_at.asc()
             ).limit(limite_rfcs).all()
@@ -873,12 +875,14 @@ class ConciliacionService(IConciliacionService):
             Diccionario con estadísticas
         """
         try:
+            # Excluir RFCs archivados: no cuentan para el plan ni para alertas
             todos_proveedores = session.query(
                 TenantProveedor, Proveedor
             ).outerjoin(
                 Proveedor, TenantProveedor.rfc == Proveedor.rfc
             ).filter(
                 TenantProveedor.tenant_id == tenant_id,
+                TenantProveedor.archivado == False,
             ).order_by(
                 TenantProveedor.created_at.asc()
             ).all()

@@ -20,6 +20,7 @@ class RFCItemDTO(BaseModel):
     estado_operativo: str = Field(..., description="Estado operativo (activo/inactivo)")
     grupos: List[str] = Field(default_factory=list, description="Grupos a los que pertenece el RFC")
     fecha_ultima_actualizacion: Optional[date] = Field(None, description="Fecha de última actualización del RFC (solo fecha)")
+    archivado: bool = Field(False, description="Si el RFC está archivado (no se concilia ni cuenta para el plan)")
     
     class Config:
         from_attributes = True
